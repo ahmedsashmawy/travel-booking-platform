@@ -97,23 +97,24 @@ export function recalculate(doc: ItineraryDoc, quote: RateQuote): ComputedItiner
     dayDate: addCalendarDays(doc.startDate, day.order - 1),
   }));
 
-  // City groups: day count, date span, check-out (ITN-25) and a subtotal.
-  const groups = groupByCity(days).map((g) => {
-    const first = g.days[0];
-    const last = g.days[g.days.length - 1];
+  // ITN-09: consecutive same-city days, each with its own per-currency subtotal.
+  const cityGroups = groupByCity(days).map((group, index) => {
+    const first = group.days[0];
+    const last = group.days[group.days.length - 1];
     return {
-      cityId: g.cityId,
-      dayCount: g.days.length,
-      startDate: first.dayDate,
-      endDate: last.dayDate,
-      checkOut: addCalendarDays(last.dayDate, 1),
-      subtotalMinor: sumMinor(g.days, quote, state),
+      groupIndex: index,
+      cityId: group.cityId,
+      fromDate: first.dayDate,
+      toDate: last.dayDate,
+      dayCount: group.days.length,
+      dayIds: group.days.map((day) => day._id),
+      subtotalByCurrency: sumByCurrency(group.days, quote.displayCurrency),
     };
   });
 
   const totals = computeTotals(days, doc.transportCosts, quote, state);
 
-  return { ...doc, days, groups, totals };
+  return { ...doc, days, cityGroups, totals };
 }
 
 /**
@@ -140,20 +141,32 @@ function convert(
   return convertMinor(amountMinor, source, quote.displayCurrency, rate);
 }
 
-/** Budget entries + activity costs in Activities; transport only in the grand total. */
-function sumMinor(days: ComputedDay[], quote: RateQuote, state: ConversionState): number {
-  let minor = 0;
+/**
+ * ITN-09: a city group's planned subtotal, one key per currency, in that
+ * currency's minor units and **not converted** — the group is what a hotel or
+ * flight search over those dates would cost against, so mixing it into the
+ * display currency first would hide which currency the traveller budgets in.
+ *
+ * Same entries as `totals.byCategory` (budgets + activity costs, transport
+ * excluded), so a group subtotal always reconciles with the grand total.
+ */
+function sumByCurrency(days: ComputedDay[], fallbackCurrency: string): Record<string, number> {
+  const subtotal: Record<string, number> = {};
+  const add = (amountMinor: number, currency: string) => {
+    const code = currency.toUpperCase();
+    subtotal[code] = (subtotal[code] ?? 0) + amountMinor;
+  };
   for (const day of days) {
     for (const b of day.budgets) {
-      minor += convert(b.amountMinor, b.currency, quote, state);
+      add(b.amountMinor, b.currency);
     }
     for (const a of day.activities) {
       if (a.costMinor != null) {
-        minor += convert(a.costMinor, a.currency ?? quote.displayCurrency, quote, state);
+        add(a.costMinor, a.currency ?? fallbackCurrency);
       }
     }
   }
-  return minor;
+  return subtotal;
 }
 
 function computeTotals(

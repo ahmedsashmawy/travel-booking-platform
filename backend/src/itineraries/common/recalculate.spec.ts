@@ -82,19 +82,64 @@ describe('recalculate', () => {
     expect(result.days.map((d) => d.order)).toEqual([1, 2, 3]);
   });
 
-  it('groups consecutive same-city days with a count, span and check-out', () => {
+  it('groups consecutive same-city days by groupIndex with a date span and day ids', () => {
     const result = recalculate(
       itinerary([day(1, 'cairo'), day(2, 'cairo'), day(3, 'dubai')]),
       USD,
     );
-    expect(result.groups).toHaveLength(2);
-    expect(result.groups[0]).toMatchObject({
+    expect(result.cityGroups).toHaveLength(2);
+    expect(result.cityGroups[0]).toMatchObject({
+      groupIndex: 0,
       cityId: 'cairo',
       dayCount: 2,
-      startDate: '2026-12-01',
-      endDate: '2026-12-02',
-      checkOut: '2026-12-03',
+      fromDate: '2026-12-01',
+      toDate: '2026-12-02',
+      dayIds: ['day1', 'day2'],
     });
+    expect(result.cityGroups[1]).toMatchObject({
+      groupIndex: 1,
+      cityId: 'dubai',
+      dayCount: 1,
+      fromDate: '2026-12-03',
+      toDate: '2026-12-03',
+    });
+  });
+
+  it('keeps a city group subtotal per currency, unconverted', () => {
+    const quote: RateQuote = {
+      displayCurrency: 'USD',
+      rates: { USD: 1, JPY: 149.25 },
+      available: true,
+      rateDate: '2026-11-17',
+    };
+    const result = recalculate(
+      itinerary([
+        day(1, 'tokyo', {
+          budgets: [
+            { _id: 'b1', category: 'food', amountMinor: 1500, currency: 'JPY' },
+            { _id: 'b2', category: 'accommodation', amountMinor: 1200, currency: 'USD' },
+          ],
+          activities: [
+            {
+              _id: 'a1',
+              name: 'Museum',
+              description: '',
+              costMinor: 800,
+              currency: 'JPY',
+              images: [],
+            },
+          ],
+        }),
+        day(2, 'tokyo', {
+          budgets: [{ _id: 'b3', category: 'food', amountMinor: 300, currency: 'JPY' }],
+        }),
+      ]),
+      quote,
+    );
+    // 1500 + 800 + 300 JPY and 1200 USD, each in its own minor units:
+    // the display currency never appears here, so nothing is converted.
+    expect(result.cityGroups[0].subtotalByCurrency).toEqual({ JPY: 2600, USD: 1200 });
+    expect(result.cityGroups[0].subtotalByCurrency).not.toHaveProperty('EUR');
   });
 
   it('rejects a non-contiguous order instead of silently resorting', () => {

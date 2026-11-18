@@ -76,13 +76,20 @@ export interface ComputedDay extends ItineraryDay {
   dayDate: string; // startDate + (order - 1)
 }
 
+/**
+ * ITN-09 — a maximal run of consecutive days sharing a city.
+ * Shape fixed by PLAN.md §7 (as of 18/11): `cityGroups` on every itinerary read,
+ * indexed by `?groupIndex=` in ITN-25. `subtotalByCurrency` is not converted:
+ * one key per currency present in the run, in that currency's minor units.
+ */
 export interface CityGroup {
+  groupIndex: number;
   cityId: string;
+  fromDate: string; // first day's dayDate
+  toDate: string; // last day's dayDate; check-out is toDate + 1
   dayCount: number;
-  startDate: string;
-  endDate: string;
-  checkOut: string; // endDate + 1 day (ITN-25)
-  subtotalMinor: number;
+  dayIds: string[];
+  subtotalByCurrency: Record<string, number>;
 }
 
 export interface CategoryTotal {
@@ -104,6 +111,6 @@ export interface BudgetTotals {
 
 export interface ComputedItinerary extends ItineraryDoc {
   days: ComputedDay[];
-  groups: CityGroup[];
+  cityGroups: CityGroup[];
   totals: BudgetTotals;
 }

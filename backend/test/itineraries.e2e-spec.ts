@@ -117,10 +117,26 @@ describe('itineraries (P8): ITN-01, 03, 05, 07, 08, 09, 10, 14, 16, 18, 20, 21',
       '2026-12-02',
       '2026-12-03',
     ]);
-    expect(withDays.body.groups).toMatchObject([
-      { cityId: 'cairo', dayCount: 2, startDate: '2026-12-01', endDate: '2026-12-02', checkOut: '2026-12-03' },
-      { cityId: 'dubai', dayCount: 1, startDate: '2026-12-03', endDate: '2026-12-03', checkOut: '2026-12-04' },
+    expect(withDays.body.cityGroups).toMatchObject([
+      {
+        groupIndex: 0,
+        cityId: 'cairo',
+        dayCount: 2,
+        fromDate: '2026-12-01',
+        toDate: '2026-12-02',
+        dayIds: withDays.body.days.slice(0, 2).map((d: any) => d._id),
+        subtotalByCurrency: {},
+      },
+      {
+        groupIndex: 1,
+        cityId: 'dubai',
+        dayCount: 1,
+        fromDate: '2026-12-03',
+        toDate: '2026-12-03',
+        dayIds: [withDays.body.days[2]._id],
+      },
     ]);
+    expect(withDays.body).not.toHaveProperty('groups');
 
     const dayToDelete = withDays.body.days[0]._id;
     const afterDelete = await agent
@@ -150,9 +166,9 @@ describe('itineraries (P8): ITN-01, 03, 05, 07, 08, 09, 10, 14, 16, 18, 20, 21',
       [2, 'cairo', '2026-12-02'],
       [3, 'cairo', '2026-12-03'],
     ]);
-    expect(reordered.body.groups.map((g: any) => [g.cityId, g.dayCount])).toEqual([
-      ['dubai', 1],
-      ['cairo', 2],
+    expect(reordered.body.cityGroups.map((g: any) => [g.groupIndex, g.cityId, g.dayCount])).toEqual([
+      [0, 'dubai', 1],
+      [1, 'cairo', 2],
     ]);
 
     const stale = await agent
