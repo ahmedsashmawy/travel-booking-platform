@@ -1,6 +1,32 @@
-import { ObjectId } from 'mongodb';
+import { Types } from 'mongoose';
 
-import { Harness, createHarness, registerUser } from './support/test-app';
+import { Agent, Harness, createHarness, newAgent, registerUser, resetDatabase } from './harness';
+
+/** The read view this suite asserts; only the fields it touches. */
+interface DayView {
+  _id: string;
+  order: number;
+  cityId: string;
+  dayDate: string;
+}
+
+interface CityGroupView {
+  groupIndex: number;
+  cityId: string;
+  dayCount: number;
+}
+
+interface CategoryView {
+  category: string;
+  plannedMinor: number;
+}
+
+interface ItineraryView {
+  _id: string;
+  version: number;
+  days: DayView[];
+  cityGroups: CityGroupView[];
+}
 
 /**
  * P8 e2e (docs/plan/P8.md §6). Every assertion here is one of the listed specs:
@@ -14,17 +40,31 @@ describe('itineraries (P8): ITN-01, 03, 05, 07, 08, 09, 10, 14, 16, 18, 20, 21',
 
   beforeAll(async () => {
     h = await createHarness();
-    // P1's FX cache, one row for today so the service never needs the network.
-    await h.collection('exchange_rates').insertOne({
+  });
+  afterAll(async () => {
+    await h?.close();
+  });
+
+  beforeEach(async () => {
+    // P1's reference seed plus two cities this suite needs; the harness owns the
+    // base rows, so anything else is added here and cleared with them.
+    await resetDatabase(h.connection);
+    await h.connection
+      .collection<{ _id: string; name: string; countryCode: string }>('cities')
+      .insertMany([
+        { _id: 'tokyo', name: 'Tokyo', countryCode: 'JP' },
+        { _id: 'luxor', name: 'Luxor', countryCode: 'EG' },
+      ]);
+    // P1's FX cache: one row for today, so the service never needs the network.
+    await h.connection.collection('exchange_rates').insertOne({
       date: new Date().toISOString().slice(0, 10),
       base: 'USD',
       rates: { USD: 1, JPY: 149.25, EGP: 48.5, EUR: 0.92 },
       fetchedAt: new Date(),
     });
   });
-  afterAll(() => h?.close());
 
-  const createItinerary = (agent: ReturnType<Harness['agent']>, over: Record<string, unknown> = {}) =>
+  const createItinerary = (agent: Agent, over: Record<string, unknown> = {}) =>
     agent
       .post('/api/itineraries')
       .send({
@@ -35,12 +75,12 @@ describe('itineraries (P8): ITN-01, 03, 05, 07, 08, 09, 10, 14, 16, 18, 20, 21',
       })
       .expect(201);
 
-  const addDays = async (agent: ReturnType<Harness['agent']>, id: string, cities: string[]) => {
-    let last: any;
+  const addDays = async (agent: Agent, id: string, cities: string[]) => {
+    let last: { body: ItineraryView } | undefined;
     for (const cityId of cities) {
       last = await agent.post(`/api/itineraries/${id}/days`).send({ cityId }).expect(201);
     }
-    return last;
+    return last!;
   };
 
   /* ------------------------------------------------------------ ITN-01/03 */
@@ -100,7 +140,7 @@ describe('itineraries (P8): ITN-01, 03, 05, 07, 08, 09, 10, 14, 16, 18, 20, 21',
     const forbidden = await other.agent.get(`/api/itineraries/${created.body._id}`).expect(403);
     expect(forbidden.body.error).toBe('FORBIDDEN');
 
-    await other.agent.get(`/api/itineraries/${new ObjectId().toHexString()}`).expect(404);
+    await other.agent.get(`/api/itineraries/${new Types.ObjectId().toHexString()}`).expect(404);
   });
 
   /* ---------------------------------------------------------- ITN-05/07/08/09 */
@@ -110,9 +150,9 @@ describe('itineraries (P8): ITN-01, 03, 05, 07, 08, 09, 10, 14, 16, 18, 20, 21',
     const created = await createItinerary(agent);
     const id = created.body._id;
 
-    const withDays = await addDays(agent, id, ['cairo', 'cairo', 'dubai']);
+    const withDays = await addDays(agent, id, ['cairo', 'cairo', 'new_york']);
 
-    expect(withDays.body.days.map((d: any) => d.dayDate)).toEqual([
+    expect(withDays.body.days.map((d: DayView) => d.dayDate)).toEqual([
       '2026-12-01',
       '2026-12-02',
       '2026-12-03',
@@ -124,12 +164,12 @@ describe('itineraries (P8): ITN-01, 03, 05, 07, 08, 09, 10, 14, 16, 18, 20, 21',
         dayCount: 2,
         fromDate: '2026-12-01',
         toDate: '2026-12-02',
-        dayIds: withDays.body.days.slice(0, 2).map((d: any) => d._id),
+        dayIds: withDays.body.days.slice(0, 2).map((d: DayView) => d._id),
         subtotalByCurrency: {},
       },
       {
         groupIndex: 1,
-        cityId: 'dubai',
+        cityId: 'new_york',
         dayCount: 1,
         fromDate: '2026-12-03',
         toDate: '2026-12-03',
@@ -142,9 +182,9 @@ describe('itineraries (P8): ITN-01, 03, 05, 07, 08, 09, 10, 14, 16, 18, 20, 21',
     const afterDelete = await agent
       .delete(`/api/itineraries/${id}/days/${dayToDelete}`)
       .expect(200);
-    expect(afterDelete.body.days.map((d: any) => [d.order, d.cityId, d.dayDate])).toEqual([
+    expect(afterDelete.body.days.map((d: DayView) => [d.order, d.cityId, d.dayDate])).toEqual([
       [1, 'cairo', '2026-12-01'],
-      [2, 'dubai', '2026-12-02'],
+      [2, 'new_york', '2026-12-02'],
     ]);
   });
 
@@ -152,7 +192,7 @@ describe('itineraries (P8): ITN-01, 03, 05, 07, 08, 09, 10, 14, 16, 18, 20, 21',
     const { agent } = await registerUser(h);
     const created = await createItinerary(agent);
     const id = created.body._id;
-    const withDays = await addDays(agent, id, ['cairo', 'cairo', 'dubai']);
+    const withDays = await addDays(agent, id, ['cairo', 'cairo', 'new_york']);
     const version = withDays.body.version;
     const dubai = withDays.body.days[2];
 
@@ -161,13 +201,13 @@ describe('itineraries (P8): ITN-01, 03, 05, 07, 08, 09, 10, 14, 16, 18, 20, 21',
       .send({ dayId: dubai._id, newOrder: 1, version })
       .expect(200);
 
-    expect(reordered.body.days.map((d: any) => [d.order, d.cityId, d.dayDate])).toEqual([
-      [1, 'dubai', '2026-12-01'],
+    expect(reordered.body.days.map((d: DayView) => [d.order, d.cityId, d.dayDate])).toEqual([
+      [1, 'new_york', '2026-12-01'],
       [2, 'cairo', '2026-12-02'],
       [3, 'cairo', '2026-12-03'],
     ]);
-    expect(reordered.body.cityGroups.map((g: any) => [g.groupIndex, g.cityId, g.dayCount])).toEqual([
-      [0, 'dubai', 1],
+    expect(reordered.body.cityGroups.map((g: CityGroupView) => [g.groupIndex, g.cityId, g.dayCount])).toEqual([
+      [0, 'new_york', 1],
       [1, 'cairo', 2],
     ]);
 
@@ -179,7 +219,7 @@ describe('itineraries (P8): ITN-01, 03, 05, 07, 08, 09, 10, 14, 16, 18, 20, 21',
 
     expect(
       (await agent.get(`/api/itineraries/${id}`).expect(200)).body.days[0].cityId,
-    ).toBe('dubai');
+    ).toBe('new_york');
   });
 
   it('refuses a day whose city is not in Cities.csv', async () => {
@@ -275,8 +315,8 @@ describe('itineraries (P8): ITN-01, 03, 05, 07, 08, 09, 10, 14, 16, 18, 20, 21',
       .expect(201);
 
     const summary = await agent.get(`/api/itineraries/${id}/budget-summary`).expect(200);
-    const food = summary.body.byCategory.find((c: any) => c.category === 'food');
-    const activities = summary.body.byCategory.find((c: any) => c.category === 'activities');
+    const food = summary.body.byCategory.find((c: CategoryView) => c.category === 'food');
+    const activities = summary.body.byCategory.find((c: CategoryView) => c.category === 'activities');
     expect(food.plannedMinor).toBe(1000);
     expect(activities.plannedMinor).toBe(500);
     expect(summary.body.transportMinor).toBe(2000);
@@ -298,7 +338,7 @@ describe('itineraries (P8): ITN-01, 03, 05, 07, 08, 09, 10, 14, 16, 18, 20, 21',
       .expect(201);
 
     const summary = await agent.get(`/api/itineraries/${id}/budget-summary`).expect(200);
-    expect(summary.body.byCategory.find((c: any) => c.category === 'food').plannedMinor).toBe(1005);
+    expect(summary.body.byCategory.find((c: CategoryView) => c.category === 'food').plannedMinor).toBe(1005);
 
     const unknown = await agent
       .post(`/api/itineraries/${id}/days/${dayId}/budgets`)
@@ -350,7 +390,7 @@ describe('itineraries (P8): ITN-01, 03, 05, 07, 08, 09, 10, 14, 16, 18, 20, 21',
   });
 
   it('serves the cached rates at GET /api/reference/exchange-rates', async () => {
-    const res = await h.http().get('/api/reference/exchange-rates').expect(200);
+    const res = await newAgent(h).get('/api/reference/exchange-rates').expect(200);
     expect(res.body).toMatchObject({ base: 'USD' });
     expect(res.body.rates.JPY).toBe(149.25);
     expect(res.body.date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
@@ -367,31 +407,31 @@ describe('itineraries (P8): ITN-01, 03, 05, 07, 08, 09, 10, 14, 16, 18, 20, 21',
       .patch(`/api/itineraries/${publicOne.body._id}`)
       .send({ visibility: 'public' })
       .expect(200);
-    await addDays(owner.agent, publicOne.body._id, ['tokyo', 'dubai']);
+    await addDays(owner.agent, publicOne.body._id, ['new_york', 'cairo']);
 
     const privateOne = await createItinerary(owner.agent, { title: 'Private cherry plan' });
 
-    const search = await h.http().get('/api/itineraries/public/search?search=cherry').expect(200);
-    expect(search.body.data.map((i: any) => i._id)).toEqual([publicOne.body._id]);
+    const search = await newAgent(h).get('/api/itineraries/public/search?search=cherry').expect(200);
+    expect(search.body.data.map((i: ItineraryView) => i._id)).toEqual([publicOne.body._id]);
     expect(search.body.meta).toMatchObject({ page: 1, limit: 10, total: 1 });
 
     // Duration filter: one day in, the two-day itinerary matches; nothing has one day.
-    const tooShort = await h.http().get('/api/itineraries/public/search?maxDays=1').expect(200);
+    const tooShort = await newAgent(h).get('/api/itineraries/public/search?maxDays=1').expect(200);
     expect(tooShort.body.data).toEqual([]);
 
     // A private itinerary never leaks through the public detail route.
-    await h.http().get(`/api/itineraries/public/${privateOne.body._id}`).expect(404);
-    await h.http().get(`/api/itineraries/public/${publicOne.body._id}`).expect(200);
+    await newAgent(h).get(`/api/itineraries/public/${privateOne.body._id}`).expect(404);
+    await newAgent(h).get(`/api/itineraries/public/${publicOne.body._id}`).expect(200);
     await other.agent.get(`/api/itineraries/${privateOne.body._id}`).expect(403);
 
     // Hidden public itineraries disappear even though visibility stays public.
-    await h.collection('itineraries').updateOne(
-      { _id: new ObjectId(publicOne.body._id) },
+    await h.connection.db!.collection('itineraries').updateOne(
+      { _id: new Types.ObjectId(publicOne.body._id) },
       { $set: { isHidden: true } },
     );
-    await h.http().get(`/api/itineraries/public/${publicOne.body._id}`).expect(404);
+    await newAgent(h).get(`/api/itineraries/public/${publicOne.body._id}`).expect(404);
     expect(
-      (await h.http().get('/api/itineraries/public/search?search=cherry').expect(200)).body.data,
+      (await newAgent(h).get('/api/itineraries/public/search?search=cherry').expect(200)).body.data,
     ).toEqual([]);
   });
 
@@ -404,7 +444,7 @@ describe('itineraries (P8): ITN-01, 03, 05, 07, 08, 09, 10, 14, 16, 18, 20, 21',
       .patch(`/api/itineraries/${source.body._id}`)
       .send({ visibility: 'public' })
       .expect(200);
-    const withDays = await addDays(author.agent, source.body._id, ['cairo', 'dubai']);
+    const withDays = await addDays(author.agent, source.body._id, ['cairo', 'new_york']);
     const dayId = withDays.body.days[0]._id;
     await author.agent
       .post(`/api/itineraries/${source.body._id}/days/${dayId}/budgets`)
@@ -424,7 +464,7 @@ describe('itineraries (P8): ITN-01, 03, 05, 07, 08, 09, 10, 14, 16, 18, 20, 21',
       visibility: 'private',
       version: 1,
       sourceItineraryId: source.body._id,
-      sourceAuthorId: author.user._id,
+      sourceAuthorId: author.id,
     });
     expect(clone.body.days).toHaveLength(2);
     expect(clone.body.days[0].budgets[0]).toMatchObject({ category: 'food', amountMinor: 800 });

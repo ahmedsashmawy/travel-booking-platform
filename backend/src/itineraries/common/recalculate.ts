@@ -8,12 +8,12 @@
  *
  * FX is consumed, never duplicated: the rate table comes from P1's
  * `FxRatesService.getSnapshot()`, the cross rate from `crossRate` and the
- * minor-unit maths from `convertMinor` (`common/money/money.ts`, which owns the
- * per-currency exponent table — a literal ×100 is the JPY bug).
+ * minor-unit maths from `convertMinorUnits` (`modules/reference/currency.math.ts`,
+ * which owns the per-currency exponent table — a literal ×100 is the JPY bug).
  */
 
-import { convertMinor } from '../../common/money/money';
-import { crossRate } from '../../reference/fx/fx-rates.service';
+import { convertMinorUnits } from '../../modules/reference/currency.math';
+import { crossRate } from '../../modules/fx/fx.service';
 import { BUDGET_CATEGORIES } from '../itinerary.enums';
 import type {
   BudgetCategory,
@@ -138,7 +138,7 @@ function convert(
     state.available = false;
     return amountMinor;
   }
-  return convertMinor(amountMinor, source, quote.displayCurrency, rate);
+  return convertMinorUnits(amountMinor, source, quote.displayCurrency, rate);
 }
 
 /**

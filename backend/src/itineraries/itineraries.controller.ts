@@ -10,11 +10,9 @@ import {
   Query,
 } from '@nestjs/common';
 import { ApiCookieAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
-import { Types } from 'mongoose';
 
-import { CurrentUser, Public } from '../auth/auth.decorators';
-import { AuthenticatedUser } from '../auth/authenticated-user';
-import { ParseObjectIdPipe } from '../common/pipes/parse-object-id.pipe';
+import { AuthContext, CurrentAuth, Public } from '../common/auth/auth.decorators';
+import { ParseObjectIdPipe } from '../common/validation/parse-object-id.pipe';
 import {
   ActivityDto,
   AddDayDto,
@@ -70,7 +68,7 @@ export class ItinerariesController {
     description: 'Read-only; sets no cookie. A private or hidden itinerary is 404.',
   })
   publicDetail(
-    @Param('id', ParseObjectIdPipe) id: Types.ObjectId,
+    @Param('id', ParseObjectIdPipe) id: string,
     @Query() query: DisplayQueryDto,
   ) {
     return this.itineraries.publicDetail(id, query);
@@ -83,13 +81,13 @@ export class ItinerariesController {
     summary: 'ITN-01 - Create an itinerary',
     description: 'Private by default. `countries` must be codes from Countries.csv.',
   })
-  create(@CurrentUser() user: AuthenticatedUser, @Body() dto: CreateItineraryDto) {
+  create(@CurrentAuth() user: AuthContext, @Body() dto: CreateItineraryDto) {
     return this.itineraries.create(user, dto);
   }
 
   @Get()
   @ApiOperation({ summary: 'ITN-03 - List my itineraries, most recently updated first' })
-  list(@CurrentUser() user: AuthenticatedUser, @Query() query: ListItinerariesDto) {
+  list(@CurrentAuth() user: AuthContext, @Query() query: ListItinerariesDto) {
     return this.itineraries.list(user, query);
   }
 
@@ -100,8 +98,8 @@ export class ItinerariesController {
       'Category totals, per-day totals and the grand total, converted at read time into the display currency (default: the caller’s preferredCurrency). Returns the rate date and marks the conversion unavailable rather than inventing a rate.',
   })
   budgetSummary(
-    @CurrentUser() user: AuthenticatedUser,
-    @Param('id', ParseObjectIdPipe) id: Types.ObjectId,
+    @CurrentAuth() user: AuthContext,
+    @Param('id', ParseObjectIdPipe) id: string,
     @Query() query: BudgetSummaryQueryDto,
   ) {
     return this.itineraries.budgetSummary(user, id, query);
@@ -110,8 +108,8 @@ export class ItinerariesController {
   @Get(':id')
   @ApiOperation({ summary: 'ITN-03 - Open one of my itineraries' })
   get(
-    @CurrentUser() user: AuthenticatedUser,
-    @Param('id', ParseObjectIdPipe) id: Types.ObjectId,
+    @CurrentAuth() user: AuthContext,
+    @Param('id', ParseObjectIdPipe) id: string,
     @Query() query: DisplayQueryDto,
   ) {
     return this.itineraries.get(user, id, query);
@@ -120,8 +118,8 @@ export class ItinerariesController {
   @Patch(':id')
   @ApiOperation({ summary: 'ITN-01 / ITN-20 - Edit title, countries, start date or visibility' })
   update(
-    @CurrentUser() user: AuthenticatedUser,
-    @Param('id', ParseObjectIdPipe) id: Types.ObjectId,
+    @CurrentAuth() user: AuthContext,
+    @Param('id', ParseObjectIdPipe) id: string,
     @Body() dto: UpdateItineraryDto,
   ) {
     return this.itineraries.update(user, id, dto);
@@ -131,8 +129,8 @@ export class ItinerariesController {
   @HttpCode(200)
   @ApiOperation({ summary: 'ITN-01 - Delete an itinerary' })
   remove(
-    @CurrentUser() user: AuthenticatedUser,
-    @Param('id', ParseObjectIdPipe) id: Types.ObjectId,
+    @CurrentAuth() user: AuthContext,
+    @Param('id', ParseObjectIdPipe) id: string,
   ) {
     return this.itineraries.remove(user, id);
   }
@@ -144,8 +142,8 @@ export class ItinerariesController {
       'Copies every day, activity and budget into a new private itinerary, credits the author via sourceAuthorId and is independent of the original.',
   })
   clone(
-    @CurrentUser() user: AuthenticatedUser,
-    @Param('id', ParseObjectIdPipe) id: Types.ObjectId,
+    @CurrentAuth() user: AuthContext,
+    @Param('id', ParseObjectIdPipe) id: string,
   ) {
     return this.itineraries.clone(user, id);
   }
@@ -155,8 +153,8 @@ export class ItinerariesController {
   @Post(':id/days')
   @ApiOperation({ summary: 'ITN-05 - Add a day (maximum 60)' })
   addDay(
-    @CurrentUser() user: AuthenticatedUser,
-    @Param('id', ParseObjectIdPipe) id: Types.ObjectId,
+    @CurrentAuth() user: AuthContext,
+    @Param('id', ParseObjectIdPipe) id: string,
     @Body() dto: AddDayDto,
   ) {
     return this.itineraries.addDay(user, id, dto);
@@ -168,8 +166,8 @@ export class ItinerariesController {
     description: 'Guarded by the itinerary `version`; a stale version is 409 VERSION_CONFLICT.',
   })
   reorder(
-    @CurrentUser() user: AuthenticatedUser,
-    @Param('id', ParseObjectIdPipe) id: Types.ObjectId,
+    @CurrentAuth() user: AuthContext,
+    @Param('id', ParseObjectIdPipe) id: string,
     @Body() dto: ReorderDaysDto,
   ) {
     return this.itineraries.reorderDays(user, id, dto);
@@ -178,8 +176,8 @@ export class ItinerariesController {
   @Patch(':id/days/:dayId')
   @ApiOperation({ summary: 'ITN-05 - Edit a day city and notes' })
   updateDay(
-    @CurrentUser() user: AuthenticatedUser,
-    @Param('id', ParseObjectIdPipe) id: Types.ObjectId,
+    @CurrentAuth() user: AuthContext,
+    @Param('id', ParseObjectIdPipe) id: string,
     @Param('dayId') dayId: string,
     @Body() dto: UpdateDayDto,
   ) {
@@ -189,8 +187,8 @@ export class ItinerariesController {
   @Delete(':id/days/:dayId')
   @ApiOperation({ summary: 'ITN-07 - Delete a day and renumber the rest' })
   deleteDay(
-    @CurrentUser() user: AuthenticatedUser,
-    @Param('id', ParseObjectIdPipe) id: Types.ObjectId,
+    @CurrentAuth() user: AuthContext,
+    @Param('id', ParseObjectIdPipe) id: string,
     @Param('dayId') dayId: string,
   ) {
     return this.itineraries.deleteDay(user, id, dayId);
@@ -201,8 +199,8 @@ export class ItinerariesController {
   @Post(':id/days/:dayId/activities')
   @ApiOperation({ summary: 'ITN-10 - Add an activity to a day' })
   addActivity(
-    @CurrentUser() user: AuthenticatedUser,
-    @Param('id', ParseObjectIdPipe) id: Types.ObjectId,
+    @CurrentAuth() user: AuthContext,
+    @Param('id', ParseObjectIdPipe) id: string,
     @Param('dayId') dayId: string,
     @Body() dto: ActivityDto,
   ) {
@@ -212,8 +210,8 @@ export class ItinerariesController {
   @Post(':id/days/:dayId/budgets')
   @ApiOperation({ summary: 'ITN-14 - Add a budget entry to a day' })
   addBudget(
-    @CurrentUser() user: AuthenticatedUser,
-    @Param('id', ParseObjectIdPipe) id: Types.ObjectId,
+    @CurrentAuth() user: AuthContext,
+    @Param('id', ParseObjectIdPipe) id: string,
     @Param('dayId') dayId: string,
     @Body() dto: CreateBudgetDto,
   ) {
@@ -226,8 +224,8 @@ export class ItinerariesController {
     description: 'Counted in the grand total only, never in a category or day subtotal.',
   })
   addTransportCost(
-    @CurrentUser() user: AuthenticatedUser,
-    @Param('id', ParseObjectIdPipe) id: Types.ObjectId,
+    @CurrentAuth() user: AuthContext,
+    @Param('id', ParseObjectIdPipe) id: string,
     @Body() dto: CreateTransportCostDto,
   ) {
     return this.itineraries.addTransportCost(user, id, dto);
@@ -244,7 +242,7 @@ export class ActivitiesController {
   @Patch(':id')
   @ApiOperation({ summary: 'ITN-10 - Edit an activity' })
   update(
-    @CurrentUser() user: AuthenticatedUser,
+    @CurrentAuth() user: AuthContext,
     @Param('id') id: string,
     @Body() dto: UpdateActivityDto,
   ) {
@@ -253,7 +251,7 @@ export class ActivitiesController {
 
   @Delete(':id')
   @ApiOperation({ summary: 'ITN-10 - Delete an activity' })
-  remove(@CurrentUser() user: AuthenticatedUser, @Param('id') id: string) {
+  remove(@CurrentAuth() user: AuthContext, @Param('id') id: string) {
     return this.itineraries.deleteActivity(user, id);
   }
 }
@@ -268,7 +266,7 @@ export class BudgetsController {
   @Patch(':id')
   @ApiOperation({ summary: 'ITN-14 - Edit a budget entry' })
   update(
-    @CurrentUser() user: AuthenticatedUser,
+    @CurrentAuth() user: AuthContext,
     @Param('id') id: string,
     @Body() dto: UpdateBudgetDto,
   ) {
@@ -277,7 +275,7 @@ export class BudgetsController {
 
   @Delete(':id')
   @ApiOperation({ summary: 'ITN-14 - Delete a budget entry' })
-  remove(@CurrentUser() user: AuthenticatedUser, @Param('id') id: string) {
+  remove(@CurrentAuth() user: AuthContext, @Param('id') id: string) {
     return this.itineraries.deleteBudget(user, id);
   }
 }
@@ -292,7 +290,7 @@ export class TransportCostsController {
   @Patch(':id')
   @ApiOperation({ summary: 'ITN-16 - Edit a transport cost' })
   update(
-    @CurrentUser() user: AuthenticatedUser,
+    @CurrentAuth() user: AuthContext,
     @Param('id') id: string,
     @Body() dto: UpdateTransportCostDto,
   ) {
@@ -301,7 +299,7 @@ export class TransportCostsController {
 
   @Delete(':id')
   @ApiOperation({ summary: 'ITN-16 - Delete a transport cost' })
-  remove(@CurrentUser() user: AuthenticatedUser, @Param('id') id: string) {
+  remove(@CurrentAuth() user: AuthContext, @Param('id') id: string) {
     return this.itineraries.deleteTransportCost(user, id);
   }
 }

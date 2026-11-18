@@ -1,9 +1,10 @@
 import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 
-import { ReferenceModule } from '../reference/reference.module';
-import { City, CitySchema, Country, CountrySchema } from '../reference/schemas/reference.schemas';
-import { User, UserSchema } from '../users/schemas/user.schema';
+import { CitySchema, CountrySchema } from '../database/schemas/reference.schemas';
+import { User, UserSchema } from '../database/schemas/user.schema';
+import { FxModule } from '../modules/fx/fx.module';
+import { ReferenceModule } from '../modules/reference/reference.module';
 import {
   ActivitiesController,
   BudgetsController,
@@ -17,20 +18,22 @@ import { Itinerary, ItinerarySchema } from './schemas/itinerary.schema';
 /**
  * Itineraries (P8, PLAN.md §1.1 module list).
  *
- * `ReferenceModule` exports `FxRatesService` and `ReferenceService`; P8 consumes
- * them for ITN-18's conversion and the supported-currency list. The `Country`,
- * `City` and `User` models are registered here for read-only validation and the
- * ITN-21 "owner active" filter — P1 still owns those schemas.
+ * `ReferenceModule` exports `CurrencyService` (the supported-currency list) and
+ * `FxModule` exports `FxService` (the one daily cache), so ITN-18 converts
+ * through P1's services instead of a second cache. The `Country`, `City` and
+ * `User` models are registered here for read-only validation and the ITN-21
+ * "owner active" filter — P1 still owns those schemas.
  */
 @Module({
   imports: [
     MongooseModule.forFeature([
       { name: Itinerary.name, schema: ItinerarySchema },
-      { name: Country.name, schema: CountrySchema },
-      { name: City.name, schema: CitySchema },
+      { name: 'Country', schema: CountrySchema },
+      { name: 'City', schema: CitySchema },
       { name: User.name, schema: UserSchema },
     ]),
     ReferenceModule,
+    FxModule,
   ],
   controllers: [
     ItinerariesController,

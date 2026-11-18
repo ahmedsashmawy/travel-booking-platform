@@ -4,7 +4,7 @@
  * composition, and conversion at the per-currency exponent (the JPY x100 bug).
  */
 
-import { convertMinor, minorUnitExponent } from '../../common/money/money';
+import { convertMinorUnits, exponentOf } from '../../modules/reference/currency.math';
 import { addCalendarDays, groupByCity, recalculate, type RateQuote } from './recalculate';
 import type { ComputedDay, ItineraryDoc } from '../itinerary.types';
 
@@ -200,13 +200,13 @@ describe('recalculate', () => {
 
 describe('per-currency exponent (ITN-18, the JPY x100 bug)', () => {
   it('uses 0 decimals for JPY and 2 for USD', () => {
-    expect(minorUnitExponent('JPY')).toBe(0);
-    expect(minorUnitExponent('USD')).toBe(2);
+    expect(exponentOf('JPY')).toBe(0);
+    expect(exponentOf('USD')).toBe(2);
   });
 
   it('converts a JPY amount without the x100 error', () => {
     // 1500 JPY (0 decimals) at 0.0067 USD per JPY => 10.05 USD => 1005 minor.
-    expect(convertMinor(1500, 'JPY', 'USD', 0.0067)).toBe(1005);
+    expect(convertMinorUnits(1500, 'JPY', 'USD', 0.0067)).toBe(1005);
   });
 
   it('converts a JPY budget entry in the aggregate view', () => {

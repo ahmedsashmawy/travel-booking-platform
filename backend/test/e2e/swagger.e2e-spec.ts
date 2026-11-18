@@ -79,7 +79,9 @@ describe('Swagger audit (P1 mandatory surface)', () => {
       .filter(([path]) => p1Prefix(path))
       .flatMap(([path, ops]) => Object.keys(ops).map((method) => `${method.toUpperCase()} ${path}`));
 
-    expect(documented.length).toBe(13);
+    // 13 P1 routes plus P8's GET /api/reference/exchange-rates (ITN-18), which
+    // lives under the reference prefix by contract (docs/api/endpoints.csv).
+    expect(documented.length).toBe(14);
     expect(documented.filter((route) => !contractSet.has(route))).toEqual([]);
   });
 });
