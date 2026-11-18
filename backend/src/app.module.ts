@@ -17,6 +17,8 @@ import { NotificationsModule } from './modules/notifications/notifications.modul
 import { ReferenceModule } from './modules/reference/reference.module';
 import { UsersModule } from './modules/users/users.module';
 
+import { ItinerariesModule } from './itineraries/itineraries.module';
+
 @Module({
   imports: [
     ConfigModule.forRoot({
@@ -44,6 +46,7 @@ import { UsersModule } from './modules/users/users.module';
     FxModule,
     AuthModule,
     UsersModule,
+    ItinerariesModule,
   ],
   providers: [
     { provide: APP_FILTER, useClass: ErrorFilter },
