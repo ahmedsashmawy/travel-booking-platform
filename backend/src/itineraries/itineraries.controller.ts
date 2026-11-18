@@ -21,6 +21,7 @@ import {
   CreateItineraryDto,
   CreateTransportCostDto,
   DisplayQueryDto,
+  ItineraryFlightsQueryDto,
   ListItinerariesDto,
   PublicSearchDto,
   ReorderDaysDto,
@@ -103,6 +104,20 @@ export class ItinerariesController {
     @Query() query: BudgetSummaryQueryDto,
   ) {
     return this.itineraries.budgetSummary(user, id, query);
+  }
+
+  @Get(':id/flights')
+  @ApiOperation({
+    summary: 'ITN-26 - Flight options for the itinerary',
+    description:
+      'From the chosen origin airport to every airport in the city of day 1. Outbound defaults to startDate, return to the last day; `direction=one_way` drops the return legs. Page size 10 over the union of the destination airports, ordered by departure time.',
+  })
+  flights(
+    @CurrentAuth() user: AuthContext,
+    @Param('id', ParseObjectIdPipe) id: string,
+    @Query() query: ItineraryFlightsQueryDto,
+  ) {
+    return this.itineraries.flights(user, id, query);
   }
 
   @Get(':id')

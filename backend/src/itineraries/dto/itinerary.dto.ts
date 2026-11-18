@@ -5,6 +5,7 @@ import {
   ArrayMinSize,
   IsArray,
   IsEnum,
+  IsIn,
   IsInt,
   IsOptional,
   IsString,
@@ -374,4 +375,62 @@ export class DisplayQueryDto {
   @Transform(trim)
   @Matches(CURRENCY_RE, { message: 'display must be a three-letter currency code' })
   display?: string;
+}
+
+/* ----------------------------------------------------- ITN-26 flight options */
+
+export const TRIP_DIRECTIONS = ['one_way', 'round_trip'] as const;
+export type TripDirection = (typeof TRIP_DIRECTIONS)[number];
+
+/**
+ * ITN-26 — `GET /api/itineraries/:id/flights`.
+ *
+ * The origin airport is the traveller's choice; the destinations are every
+ * airport in the city of day 1 (PLAN.md §7). The outbound date defaults to
+ * `startDate` and the return date to the last day, so the round trip matches the
+ * itinerary without the client repeating its dates.
+ *
+ * `passengers` defaults to 1 because an itinerary has no traveller count; the
+ * seat filter is P4's, applied per destination.
+ */
+export class ItineraryFlightsQueryDto extends PageQueryDto {
+  @ApiProperty({ example: 'CAI', description: 'IATA code of the airport the traveller leaves from.' })
+  @Transform(trim)
+  @Matches(/^[A-Z]{3}$/, { message: 'originAirportId must be a three-letter IATA code' })
+  originAirportId!: string;
+
+  @ApiPropertyOptional({
+    enum: TRIP_DIRECTIONS,
+    default: 'round_trip',
+    description: '`round_trip` returns return legs beside the outbound ones.',
+  })
+  @IsOptional()
+  @IsIn(TRIP_DIRECTIONS)
+  direction: TripDirection = 'round_trip';
+
+  @ApiPropertyOptional({
+    example: '2026-12-01',
+    description: 'Calendar date at the origin airport. Defaults to the itinerary startDate.',
+  })
+  @IsOptional()
+  @Transform(trim)
+  @Matches(DATE_RE, { message: 'outboundDate must be a YYYY-MM-DD calendar date' })
+  outboundDate?: string;
+
+  @ApiPropertyOptional({
+    example: '2026-12-03',
+    description: 'Defaults to the last day of the itinerary. Rejected with direction=one_way.',
+  })
+  @IsOptional()
+  @Transform(trim)
+  @Matches(DATE_RE, { message: 'returnDate must be a YYYY-MM-DD calendar date' })
+  returnDate?: string;
+
+  @ApiPropertyOptional({ example: 1, minimum: 1, maximum: 9, default: 1 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(9)
+  passengers: number = 1;
 }

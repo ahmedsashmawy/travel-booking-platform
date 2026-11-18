@@ -6,17 +6,27 @@ import { Model, Types } from 'mongoose';
 import type { AuthContext } from '../common/auth/auth.decorators';
 import { AppError } from '../common/errors/app-error';
 import {
+  PageMeta,
   PageQueryDto,
   Paginated,
+  buildMeta,
   buildPage,
   pageQuery,
   paginate,
 } from '../common/pagination/pagination';
-import { City, Country } from '../database/schemas/reference.schemas';
+import { Airport, City, Country } from '../database/schemas/reference.schemas';
 import { User } from '../database/schemas/user.schema';
-import { CurrencyService } from '../modules/reference/currency.service';
+import { SearchFlightsQueryDto } from '../modules/flights/dto/search-flights.dto';
+import { FlightSearchService, SearchFlight } from '../modules/flights/flight-search.service';
 import { FxService, RatesSnapshot } from '../modules/fx/fx.service';
-import { MAX_DAYS, RateQuote, isCalendarDate, recalculate } from './common/recalculate';
+import { CurrencyService } from '../modules/reference/currency.service';
+import {
+  MAX_DAYS,
+  RateQuote,
+  addCalendarDays,
+  isCalendarDate,
+  recalculate,
+} from './common/recalculate';
 import {
   ActivityDto,
   AddDayDto,
@@ -25,6 +35,7 @@ import {
   CreateItineraryDto,
   CreateTransportCostDto,
   DisplayQueryDto,
+  ItineraryFlightsQueryDto,
   PublicSearchDto,
   ReorderDaysDto,
   UpdateActivityDto,
@@ -49,15 +60,33 @@ const USERS_COLLECTION = 'users';
 const ID_RE = /^[0-9a-fA-F]{24}$/;
 
 /**
+ * ITN-26's response: one outbound page plus, on a round trip, the return page
+ * beside it — the same envelope shape as P4's flight search.
+ */
+export interface ItineraryFlightsView {
+  data: SearchFlight[];
+  meta: PageMeta;
+  returnData?: SearchFlight[];
+  returnMeta?: PageMeta;
+}
+
+/**
+ * Upper bound on the pages read per destination airport when ITN-26 unions the
+ * per-airport searches into one page. 20 pages is 200 flights per airport — far
+ * beyond any seeded route — and keeps one request from scanning forever.
+ */
+const MAX_UNION_PAGES = 20;
+
+/**
  * Itineraries (P8): the aggregate, its child collections and the computed view.
  *
  * Every read and mutation goes through `recalculate()`. Child updates use
  * positional operators on the embedded `_id`s (docs/design/itineraries.md §1)
  * rather than rewriting the whole aggregate.
  *
- * FX is P1's: ITN-18 converts at read time with `FxRatesService.getSnapshot()`
- * and `common/money/money.ts`; there is no second cache and no conversion on
- * write. Booking prices are never converted (PAY-04).
+ * FX is P1's: ITN-18 converts at read time with `FxService.getRates()` and
+ * `convertMinorUnits` from `modules/reference/currency.math`; there is no second
+ * cache and no conversion on write. Booking prices are never converted (PAY-04).
  */
 @Injectable()
 export class ItinerariesService {
@@ -65,9 +94,11 @@ export class ItinerariesService {
     @InjectModel(Itinerary.name) private readonly model: Model<Itinerary>,
     @InjectModel('Country') private readonly countries: Model<Country>,
     @InjectModel('City') private readonly cities: Model<City>,
+    @InjectModel('Airport') private readonly airports: Model<Airport>,
     @InjectModel(User.name) private readonly users: Model<User>,
     private readonly currency: CurrencyService,
     private readonly fx: FxService,
+    private readonly flightSearch: FlightSearchService,
     private readonly config: ConfigService,
   ) {}
 
@@ -637,6 +668,120 @@ export class ItinerariesService {
     return snapshot;
   }
 
+  /* --------------------------------------------------------- ITN-26 */
+
+  /**
+   * Flight options for the itinerary (PLAN.md §7): one-way or round trip from
+   * the chosen origin airport to every airport in the city of day 1, outbound on
+   * `startDate` and back on the last day by default.
+   *
+   * P4's `FlightSearchService` does the searching; this method only turns its
+   * per-airport pages into one page in departure order, so a city with two
+   * airports answers with both instead of only the first.
+   */
+  async flights(
+    caller: AuthContext,
+    id: string,
+    query: ItineraryFlightsQueryDto,
+  ): Promise<ItineraryFlightsView> {
+    const doc = await this.readable(caller, id);
+    const days = doc.days.slice().sort((left, right) => left.order - right.order);
+    if (days.length === 0) throw this.invalid('days', 'must contain at least one day');
+
+    const origin = await this.airports.findById(query.originAirportId).lean<Airport>().exec();
+    if (!origin) {
+      throw new AppError('NOT_FOUND', 'Origin airport not found.', [
+        { field: 'originAirportId', issue: 'no such airport' },
+      ]);
+    }
+
+    const outboundDate = query.outboundDate ?? doc.startDate;
+    this.assertDate('outboundDate', outboundDate);
+
+    if (query.direction === 'one_way' && query.returnDate !== undefined) {
+      throw this.invalid('returnDate', 'must be omitted when direction is one_way');
+    }
+
+    const returnDate =
+      query.direction === 'one_way'
+        ? undefined
+        : (query.returnDate ?? addCalendarDays(doc.startDate, days.length - 1));
+    if (returnDate !== undefined) {
+      this.assertDate('returnDate', returnDate);
+      if (returnDate < outboundDate) {
+        throw this.invalid('returnDate', 'must not be before the outbound date');
+      }
+    }
+
+    // "any airport in the city of day 1": the sibling airports, minus the origin
+    // itself (P4 rejects an identical departure and arrival).
+    const destinations = (
+      await this.airports
+        .find({ cityId: days[0].cityId })
+        .sort({ _id: 1 })
+        .lean<Airport[]>()
+        .exec()
+    )
+      .map((airport) => airport._id)
+      .filter((code) => code !== origin._id);
+
+    const outbound = await this.searchUnion(
+      destinations.map((code) => ({ from: origin._id, to: code })),
+      outboundDate,
+      query,
+    );
+    if (returnDate === undefined) return outbound;
+
+    const returning = await this.searchUnion(
+      destinations.map((code) => ({ from: code, to: origin._id })),
+      returnDate,
+      query,
+    );
+    return { ...outbound, returnData: returning.data, returnMeta: returning.meta };
+  }
+
+  /**
+   * The union of P4's results over several routes, paginated with the shared
+   * page size. Every page of each route is read, because paging the first route
+   * alone would hide flights from the second airport of the city.
+   */
+  private async searchUnion(
+    routes: Array<{ from: string; to: string }>,
+    date: string,
+    query: ItineraryFlightsQueryDto,
+  ): Promise<{ data: SearchFlight[]; meta: PageMeta }> {
+    const rows: SearchFlight[] = [];
+    let total = 0;
+
+    for (const route of routes) {
+      let page = 1;
+      for (;;) {
+        const leg = await this.flightSearch.search({
+          departureAirportId: route.from,
+          arrivalAirportId: route.to,
+          departureDate: date,
+          passengers: query.passengers,
+          page,
+        } as SearchFlightsQueryDto);
+
+        rows.push(...leg.data);
+        total += leg.meta.total;
+        if (page >= leg.meta.totalPages || page >= MAX_UNION_PAGES) break;
+        page += 1;
+      }
+    }
+
+    rows.sort(
+      (left, right) =>
+        left.departureUtc.localeCompare(right.departureUtc) ||
+        left.flightNumber.localeCompare(right.flightNumber),
+    );
+
+    const page = query.page ?? 1;
+    const { limit, skip } = pageQuery({ page });
+    return { data: rows.slice(skip, skip + limit), meta: buildMeta(total, page) };
+  }
+
   /* --------------------------------------------------------- helpers */
 
   private get platformCurrency(): string {
@@ -666,6 +811,23 @@ export class ItinerariesService {
     const doc = await this.model.findOne({ _id: id, userId: caller.userId }).lean().exec();
     // Present but not yours is a 404 for a write (api-conventions §6).
     if (!doc) throw this.notFound('Itinerary');
+    return doc as unknown as StoredItinerary;
+  }
+
+  /**
+   * A read of someone else's itinerary: allowed only when it is the public read
+   * (`public/:id`), otherwise 404 when absent and 403 when private — the same
+   * rule `get` applies, shared by ITN-26 so a public itinerary's flight options
+   * are visible to its readers.
+   */
+  private async readable(caller: AuthContext, id: string): Promise<StoredItinerary> {
+    const doc = await this.model.findById(id).lean().exec();
+    if (!doc) throw this.notFound('Itinerary');
+    if (String(doc.userId) !== String(caller.userId)) {
+      const isPublic =
+        doc.visibility === 'public' && !doc.isHidden && (await this.ownerIsActive(doc.userId));
+      if (!isPublic) throw new AppError('FORBIDDEN', 'This itinerary is private.');
+    }
     return doc as unknown as StoredItinerary;
   }
 

@@ -28,6 +28,21 @@ interface ItineraryView {
   cityGroups: CityGroupView[];
 }
 
+/** ITN-26's rows; only the fields these specs assert. */
+interface FlightView {
+  flightNumber: string;
+  departureAirportId: string;
+  arrivalAirportId: string;
+  departureUtc: string;
+}
+
+interface FlightPageView {
+  data: FlightView[];
+  meta: { page: number; limit: number; total: number; totalPages: number };
+  returnData?: FlightView[];
+  returnMeta?: { page: number; limit: number; total: number; totalPages: number };
+}
+
 /**
  * P8 e2e (docs/plan/P8.md §6). Every assertion here is one of the listed specs:
  * reorder recalculates dates/numbering/totals, a clone is private, attributed and
@@ -35,7 +50,7 @@ interface ItineraryView {
  * only public non-hidden itineraries with an active owner, a JPY entry converts
  * without the ×100 error, and /public/search resolves before /:id.
  */
-describe('itineraries (P8): ITN-01, 03, 05, 07, 08, 09, 10, 14, 16, 18, 20, 21', () => {
+describe('itineraries (P8): ITN-01, 03, 05, 07, 08, 09, 10, 14, 16, 18, 20, 21, 26', () => {
   let h: Harness;
 
   beforeAll(async () => {
@@ -479,4 +494,177 @@ describe('itineraries (P8): ITN-01, 03, 05, 07, 08, 09, 10, 14, 16, 18, 20, 21',
     const privateOne = await createItinerary(author.agent);
     await cloner.agent.post(`/api/itineraries/${privateOne.body._id}/clone`).expect(404);
   });
+  /* -------------------------------------------------------------- ITN-26 */
+
+  /**
+   * Two airports in Tokyo, one in Cairo and one in Luxor. Cairo is the chosen
+   * origin in every case, so "any airport in the city of day 1" means both NRT
+   * and HND, and the Cairo/Luxor rows must never appear.
+   */
+  const seedFlights = async () => {
+    const airlineId = new Types.ObjectId();
+    await h.connection.db!.collection('airlines').insertOne({
+      _id: airlineId,
+      name: 'EgyptAir',
+      code: 'MS',
+      isActive: true,
+    });
+    await h.connection
+      .collection<{
+        _id: string;
+        name: string;
+        cityId: string;
+        countryCode: string;
+        timeZone: string;
+      }>('airports')
+      .insertMany([
+        {
+          _id: 'CAI',
+          name: 'Cairo International',
+          cityId: 'cairo',
+          countryCode: 'EG',
+          timeZone: 'Africa/Cairo',
+        },
+        { _id: 'NRT', name: 'Narita', cityId: 'tokyo', countryCode: 'JP', timeZone: 'Asia/Tokyo' },
+        { _id: 'HND', name: 'Haneda', cityId: 'tokyo', countryCode: 'JP', timeZone: 'Asia/Tokyo' },
+        { _id: 'LXR', name: 'Luxor', cityId: 'luxor', countryCode: 'EG', timeZone: 'Africa/Cairo' },
+      ]);
+
+    const cabin = (priceMinor: number) => ({
+      _id: new Types.ObjectId(),
+      cabinClass: 'economy',
+      capacity: 180,
+      available: 40,
+      held: 0,
+      priceMinor,
+      freeBags: 1,
+      maxBagKg: 23,
+    });
+    const flight = (
+      flightNumber: string,
+      departureAirportId: string,
+      arrivalAirportId: string,
+      departureUtc: string,
+      arrivalUtc: string,
+      priceMinor: number,
+    ) => ({
+      _id: new Types.ObjectId(),
+      airlineId,
+      flightNumber,
+      departureAirportId,
+      arrivalAirportId,
+      departureUtc: new Date(departureUtc),
+      arrivalUtc: new Date(arrivalUtc),
+      durationMin: 660,
+      status: 'scheduled',
+      cabins: [cabin(priceMinor)],
+    });
+
+    await h.connection.db!.collection('flights').insertMany([
+      // Outbound on the itinerary's first day, in Cairo's zone (UTC+2).
+      flight('MS-964', 'CAI', 'NRT', '2026-12-01T06:00:00.000Z', '2026-12-01T17:00:00.000Z', 42000),
+      flight('MS-970', 'CAI', 'HND', '2026-12-01T09:00:00.000Z', '2026-12-01T20:00:00.000Z', 51000),
+      // Return on the last day, in Tokyo's zone (UTC+9).
+      flight('MS-965', 'NRT', 'CAI', '2026-12-03T01:00:00.000Z', '2026-12-03T12:00:00.000Z', 43000),
+      flight('MS-971', 'HND', 'CAI', '2026-12-03T03:00:00.000Z', '2026-12-03T14:00:00.000Z', 52000),
+      // Another city, and a tokyo-to-tokyo hop: neither is part of the answer.
+      flight('MS-200', 'CAI', 'LXR', '2026-12-01T06:00:00.000Z', '2026-12-01T07:00:00.000Z', 5000),
+      flight('MS-201', 'NRT', 'HND', '2026-12-01T06:00:00.000Z', '2026-12-01T07:00:00.000Z', 5000),
+    ]);
+  };
+
+  it('answers flights from a chosen origin to every airport of day 1, outbound and back (ITN-26)', async () => {
+    const { agent } = await registerUser(h);
+    await seedFlights();
+    const created = await createItinerary(agent, { countries: ['JP'] });
+    const id = created.body._id;
+    await addDays(agent, id, ['tokyo', 'tokyo', 'cairo']);
+
+    const roundTrip = await agent
+      .get(`/api/itineraries/${id}/flights?originAirportId=CAI`)
+      .expect(200);
+    const view = roundTrip.body as FlightPageView;
+
+    // Both Tokyo airports, in departure order, on the itinerary's first day.
+    expect(view.meta).toEqual({ page: 1, limit: 10, total: 2, totalPages: 1 });
+    expect(view.data.map((flight) => [flight.flightNumber, flight.arrivalAirportId])).toEqual([
+      ['MS-964', 'NRT'],
+      ['MS-970', 'HND'],
+    ]);
+    expect(view.data[0].departureUtc).toBe('2026-12-01T06:00:00.000Z');
+
+    // The return leg defaults to the last day (startDate + 2) and comes back from
+    // each destination airport to the chosen origin.
+    expect(view.returnMeta).toEqual({ page: 1, limit: 10, total: 2, totalPages: 1 });
+    expect(view.returnData?.map((flight) => [flight.flightNumber, flight.departureAirportId])).toEqual(
+      [
+        ['MS-965', 'NRT'],
+        ['MS-971', 'HND'],
+      ],
+    );
+
+    // One-way drops the return legs entirely.
+    const oneWay = await agent
+      .get(`/api/itineraries/${id}/flights?originAirportId=CAI&direction=one_way`)
+      .expect(200);
+    expect((oneWay.body as FlightPageView).data).toHaveLength(2);
+    expect(oneWay.body).not.toHaveProperty('returnData');
+
+    // Explicit dates override the defaults; a return before the outbound is 400.
+    const overridden = await agent
+      .get(
+        `/api/itineraries/${id}/flights?originAirportId=CAI&outboundDate=2026-12-01&returnDate=2026-12-03`,
+      )
+      .expect(200);
+    expect((overridden.body as FlightPageView).returnData).toHaveLength(2);
+    await agent
+      .get(`/api/itineraries/${id}/flights?originAirportId=CAI&returnDate=2026-11-30`)
+      .expect(400);
+    await agent
+      .get(`/api/itineraries/${id}/flights?originAirportId=CAI&direction=one_way&returnDate=2026-12-03`)
+      .expect(400);
+
+    // Page 2 of a two-row union is empty, and the meta still reports the union.
+    const pageTwo = await agent
+      .get(`/api/itineraries/${id}/flights?originAirportId=CAI&page=2`)
+      .expect(200);
+    expect((pageTwo.body as FlightPageView).data).toEqual([]);
+    expect((pageTwo.body as FlightPageView).meta).toMatchObject({ page: 2, total: 2 });
+  });
+
+  it('rejects an unknown origin, an empty day-1 city and another user’s private itinerary (ITN-26)', async () => {
+    const owner = await registerUser(h);
+    const other = await registerUser(h);
+    await seedFlights();
+
+    const created = await createItinerary(owner.agent, { countries: ['US'] });
+    const id = created.body._id;
+    await addDays(owner.agent, id, ['new_york']);
+
+    // New York has no seeded airport: an empty page, not an error.
+    const empty = await owner.agent
+      .get(`/api/itineraries/${id}/flights?originAirportId=CAI`)
+      .expect(200);
+    expect((empty.body as FlightPageView).data).toEqual([]);
+    expect((empty.body as FlightPageView).meta).toEqual({
+      page: 1,
+      limit: 10,
+      total: 0,
+      totalPages: 0,
+    });
+
+    const unknown = await owner.agent
+      .get(`/api/itineraries/${id}/flights?originAirportId=ZZZ`)
+      .expect(404);
+    expect(unknown.body).toMatchObject({ error: 'NOT_FOUND' });
+
+    // Another user sees a private itinerary as 403 and a public one as normal.
+    await other.agent.get(`/api/itineraries/${id}/flights?originAirportId=CAI`).expect(403);
+    await owner.agent
+      .patch(`/api/itineraries/${id}`)
+      .send({ visibility: 'public' })
+      .expect(200);
+    await other.agent.get(`/api/itineraries/${id}/flights?originAirportId=CAI`).expect(200);
+  });
 });
+
