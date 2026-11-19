@@ -12,6 +12,7 @@ import { AuditModule } from './modules/audit/audit.module';
 import { AirlinesModule } from './modules/airlines/airlines.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { FlightsModule } from './modules/flights/flights.module';
+import { HotelsModule } from './modules/hotels/hotels.module';
 import { FxModule } from './modules/fx/fx.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
 import { ReferenceModule } from './modules/reference/reference.module';
@@ -44,6 +45,9 @@ import { UsersModule } from './modules/users/users.module';
     FxModule,
     AuthModule,
     UsersModule,
+    // Route order (api-conventions.md 12): P6's literal `hotels/search` must be registered
+    // before this module's `hotels/:id`, so the hotel-bookings module is imported ABOVE this line.
+    HotelsModule,
   ],
   providers: [
     { provide: APP_FILTER, useClass: ErrorFilter },
