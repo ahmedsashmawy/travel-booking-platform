@@ -198,3 +198,15 @@ How should the P4 review findings be closed without changing the contract: make 
 
 How the output was used:
 Rebased onto develop and merged P3's catalog into flights.module.ts with FlightsController before FlightCatalogController and FLIGHT_INVENTORY bound to FlightInventoryService. release now claims the release by clearing heldSeats in the same write that clears held and guards held >= count, so a second pass leaves the counters alone; takeHold and its disambiguation share DEPARTURE_GUARD_MS; the e-ticket prints an infant label only for an infant; cancel answers 409 VERSION_CONFLICT with currentStatus, keeps a snapshotted empty tier list, and writes booking_cancelled through NotificationWriter; complete refuses once paymentId is set; passengerCounts are capped at nine and impossible calendar dates are rejected; booking responses carry departureTimeZone and arrivalTimeZone plus timeZone on list rows; ChangePending carries refundId; the four flight DTOs have @ApiProperty examples; and test/vertical/10-booking-lifecycle.e2e-spec.ts plus new cases in 07-counters.e2e-spec.ts cover the new paths. npm run lint, npm run build, npm test (119 tests), npm run test:e2e (79 tests) and npm run e2e:vertical (33 tests) all pass.
+
+Date: 2026-11-19
+Student: Mohannad (P5)
+Tool: Claude Sonnet 5.5
+Related Requirement: HTL-01, HTL-02, HTL-03, HTL-04, HTL-05, HTL-06, HTL-08, HTL-09, HTL-10 (GEN-14..17: api-conventions.md and the curated Swagger)
+
+Prompt:
+I'm Mohannad and I'm responsible for the P5 lane (the hotels catalog, rooms and policies). Can you help me work through it? I'd like to do it on a new branch from develop, and please don't commit or push anything until I tell you to.
+(To help, the assistant read docs/plan/P5.md, the airlines module as a pattern, develop's shared code and P6's unmerged hotel-bookings branch, then proposed and wrote the implementation.)
+
+How the output was used:
+The assistant drafted the hotels module for my lane on a new branch from develop (feature/HTL-01-mohannad-hotels-catalog), and I used its output as the starting point for: the Hotel and Room schemas (named Hotel and Room because P6 injects them by those names), the hotel and room endpoints with their validation and owner checks, the availability windows and blocked ranges using [from, to) dates, the room status view, the rules for deleting or deactivating a room, a demo hotel with a moderator in the seed, and the unit and e2e tests. Occupancy is read through a small port with a local adapter until P6's inventory service is merged. I did not build the hotel image routes (they need P2's media service), favourites (need P6 and P8) or the itinerary PDF (needs P8). I ran the unit tests, e2e tests, lint and build locally and they pass. I will go through the code myself before the pull request so I can explain it in the discussion.

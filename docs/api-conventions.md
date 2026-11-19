@@ -113,6 +113,8 @@ Unhandled failures return 500 with `error: "INTERNAL"` and no stack trace.
 - Every stored instant is UTC, ISO-8601 with `Z`.
 - A flight search date is a calendar date interpreted in the **departure airport's** IANA zone.
 - Hotel `checkIn` and `checkOut` are calendar dates in the **hotel's** zone.
+- **A hotel's zone is derived, never supplied.** `hotels.timeZone` is the zone of an airport in the same city, otherwise of any airport in the same country, otherwise `UTC`. Within each step the airport with the lowest IATA code wins, so the answer is stable across re-seeds. The known limit: in a country that spans several zones, a hotel in a city with no airport takes the zone of that country's lowest-coded airport, which can be hours off. The booking lane reads the zone from the hotel record.
+- Room availability windows and blocked ranges are `[from, to)` calendar dates: `from` inclusive, `to` exclusive, the same convention as a stay's `[checkIn, checkOut)` nights. Windows that merely touch (`to` of one equals `from` of the next) do not overlap.
 - Itinerary days are calendar dates with no zone at all.
 - Any response that shows a time also returns its zone as `timeZone` (IANA string). One utility does the conversion; no module does its own.
 
