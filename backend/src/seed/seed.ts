@@ -6,6 +6,7 @@ import { CommonModule } from '../common/common.module';
 import { validateEnv } from '../config/env';
 import { mongooseOptions } from '../database/mongoose.config';
 import { AirlineSchema, FlightSchema } from '../database/schemas/flight-catalog.schema';
+import { HotelSchema, RoomSchema } from '../database/schemas/hotel-catalog.schema';
 import {
   AirportSchema,
   AttractionSchema,
@@ -28,6 +29,8 @@ import { SeedService } from './seed.service';
       { name: User.name, schema: UserSchema },
       { name: 'Airline', schema: AirlineSchema },
       { name: 'Flight', schema: FlightSchema },
+      { name: 'Hotel', schema: HotelSchema },
+      { name: 'Room', schema: RoomSchema },
     ]),
   ],
   providers: [SeedService],

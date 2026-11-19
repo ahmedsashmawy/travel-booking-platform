@@ -2,12 +2,14 @@ import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectModel } from '@nestjs/mongoose';
 import { hash as hashPassword } from '@node-rs/argon2';
+import { randomBytes } from 'crypto';
 import { readFile } from 'fs/promises';
 import { Model } from 'mongoose';
 import { resolve } from 'path';
 import { PASSWORD_MESSAGE, passwordMeetsRule } from '../common/security/password.rules';
 import { TimezoneService } from '../common/timezone/timezone.service';
 import { Airline, Flight } from '../database/schemas/flight-catalog.schema';
+import { Hotel, Room } from '../database/schemas/hotel-catalog.schema';
 import {
   Airport,
   Attraction,
@@ -15,6 +17,7 @@ import {
   Country,
 } from '../database/schemas/reference.schemas';
 import { User, UserDocument } from '../database/schemas/user.schema';
+import { pickHotelTimeZone } from '../modules/hotels/hotel-time-zone';
 
 const DATA_DIR = resolve(process.cwd(), 'seed', 'data');
 
@@ -30,6 +33,35 @@ const DEMO_AIRLINE = {
     { daysBefore: 2, refundPercent: 25 },
   ],
 };
+
+/**
+ * P5's demo hotel: Cairo, a complete policy and four rooms open for a year, so hotel
+ * search, the booking vertical and the review demo have something to work on. The
+ * moderator is bound to it by `providerType` and `providerId` (ADR-0003).
+ */
+const DEMO_HOTEL = {
+  name: 'Nile View Hotel',
+  address: '12 Corniche El Nil, Garden City',
+  cityId: 'cairo',
+  countryCode: 'EG',
+  description: 'Rooms facing the river, five minutes from Tahrir Square.',
+  starClass: 4,
+  amenities: ['Wi-Fi', 'Pool', 'Breakfast'],
+  checkInTime: '14:00',
+  checkOutTime: '12:00',
+  cancellationTiers: [
+    { daysBefore: 14, refundPercent: 100 },
+    { daysBefore: 7, refundPercent: 50 },
+    { daysBefore: 1, refundPercent: 0 },
+  ],
+};
+const DEMO_HOTEL_ROOMS = [
+  { roomNumber: '101', type: 'Standard', beds: 1, maxOccupancy: 2, pricePerNightMinor: 8_000 },
+  { roomNumber: '102', type: 'Standard', beds: 2, maxOccupancy: 3, pricePerNightMinor: 9_500 },
+  { roomNumber: '201', type: 'Deluxe river view', beds: 2, maxOccupancy: 3, pricePerNightMinor: 14_000 },
+  { roomNumber: '301', type: 'Suite', beds: 3, maxOccupancy: 5, pricePerNightMinor: 26_000 },
+] as const;
+const DEMO_HOTEL_MODERATOR_EMAIL = 'hotel.moderator@travel.local';
 
 /** Departure day offsets kept short so a seed run always yields upcoming flights. */
 const DEMO_FLIGHTS = [
@@ -55,6 +87,8 @@ export class SeedService {
     @InjectModel(User.name) private readonly users: Model<UserDocument>,
     @InjectModel('Airline') private readonly airlines: Model<Airline>,
     @InjectModel('Flight') private readonly flights: Model<Flight>,
+    @InjectModel('Hotel') private readonly hotels: Model<Hotel>,
+    @InjectModel('Room') private readonly rooms: Model<Room>,
     private readonly timezone: TimezoneService,
     private readonly config: ConfigService,
   ) {}
@@ -82,6 +116,7 @@ export class SeedService {
 
     await this.seedAdmin(Boolean(options.resetAdmin));
     await this.seedFlightCatalog();
+    await this.seedHotelCatalog();
   }
 
   /**
@@ -160,6 +195,90 @@ export class SeedService {
 
     this.logger.log(
       `Flights: ${DEMO_FLIGHTS.length} demo rows (${inserted} inserted, ${DEMO_FLIGHTS.length - inserted} already present).`,
+    );
+  }
+
+  /**
+   * P5's demo hotel, its rooms and its moderator. Idempotent: the hotel is keyed by name
+   * and city, each room by hotel and number, the moderator by email, and nothing that
+   * exists is overwritten, so a second run (or a run on the shared database by another
+   * member) changes nothing. The moderator password is generated once and printed once.
+   */
+  private async seedHotelCatalog(): Promise<void> {
+    const city = await this.cities.findById(DEMO_HOTEL.cityId).lean().exec();
+    if (!city) {
+      this.logger.warn('Seed city "cairo" is missing; skipped the demo hotel.');
+      return;
+    }
+    const [cityAirports, countryAirports] = await Promise.all([
+      this.airports.find({ cityId: DEMO_HOTEL.cityId }).select('_id timeZone').lean().exec(),
+      this.airports.find({ countryCode: DEMO_HOTEL.countryCode }).select('_id timeZone').lean().exec(),
+    ]);
+
+    const hotel = await this.hotels
+      .findOneAndUpdate(
+        { name: DEMO_HOTEL.name, cityId: DEMO_HOTEL.cityId },
+        {
+          $setOnInsert: {
+            ...DEMO_HOTEL,
+            timeZone: pickHotelTimeZone(cityAirports, countryAirports),
+            photos: [],
+            isActive: true,
+            ratingAvg: 0,
+            ratingCount: 0,
+            policyVersion: 2, // the tiers and times above count as one policy write
+          },
+        },
+        { upsert: true, new: true },
+      )
+      .exec();
+    if (!hotel) return;
+
+    const today = Date.now();
+    const window = {
+      from: new Date(today - 30 * 86_400_000).toISOString().slice(0, 10),
+      to: new Date(today + 365 * 86_400_000).toISOString().slice(0, 10),
+    };
+    let insertedRooms = 0;
+    for (const room of DEMO_HOTEL_ROOMS) {
+      const result = await this.rooms
+        .updateOne(
+          { hotelId: hotel._id, roomNumber: room.roomNumber },
+          {
+            $setOnInsert: { ...room, isActive: true, availability: [window], blocked: [], everReserved: false },
+          },
+          { upsert: true },
+        )
+        .exec();
+      if (result.upsertedCount > 0) insertedRooms += 1;
+    }
+
+    const existing = await this.users.findOne({ email: DEMO_HOTEL_MODERATOR_EMAIL }).exec();
+    if (existing) {
+      this.logger.log(
+        `Hotel: "${hotel.name}" (id ${hotel._id}), ${insertedRooms} rooms inserted; moderator ${DEMO_HOTEL_MODERATOR_EMAIL} already exists.`,
+      );
+      return;
+    }
+
+    const password = `Hotel-${randomBytes(6).toString('hex')}9`;
+    const now = new Date();
+    await this.users.create({
+      name: 'Nile View Moderator',
+      email: DEMO_HOTEL_MODERATOR_EMAIL,
+      passwordHash: await hashPassword(password),
+      preferredCurrency: (this.config.get<string>('PLATFORM_CURRENCY') ?? 'USD').toUpperCase(),
+      role: 'moderator',
+      providerType: 'hotel',
+      providerId: hotel._id,
+      status: 'active',
+      mustChangePassword: false,
+      consentAcceptedAt: now,
+      emailVerifiedAt: now,
+      failedLoginAttempts: 0,
+    });
+    this.logger.log(
+      `Hotel: "${hotel.name}" (id ${hotel._id}), ${insertedRooms} rooms inserted. Created moderator ${DEMO_HOTEL_MODERATOR_EMAIL} with password ${password} (shown once).`,
     );
   }
 
