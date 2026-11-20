@@ -23,7 +23,7 @@ export type WebhookOutcome = (typeof WEBHOOK_OUTCOMES)[number];
 
 @Schema({ collection: 'payments' })
 export class Payment {
-  @Prop({ required: true, enum: BOOKING_TYPES })
+  @Prop({ required: true, type: String, enum: BOOKING_TYPES })
   bookingType: BookingType;
 
   @Prop({ required: true, type: Types.ObjectId })
@@ -42,10 +42,10 @@ export class Payment {
   @Prop({ required: true })
   stripePaymentIntentId: string;
 
-  @Prop({ required: true, enum: PAYMENT_STATUSES })
+  @Prop({ required: true, type: String, enum: PAYMENT_STATUSES })
   status: PaymentStatus;
 
-  @Prop({ required: true, enum: PAYMENT_PURPOSES })
+  @Prop({ required: true, type: String, enum: PAYMENT_PURPOSES })
   purpose: PaymentPurpose;
 
   @Prop({ required: true, type: Date })
@@ -73,7 +73,7 @@ export class Refund {
   @Prop({ required: true, type: Types.ObjectId })
   bookingId: Types.ObjectId;
 
-  @Prop({ required: true, enum: BOOKING_TYPES })
+  @Prop({ required: true, type: String, enum: BOOKING_TYPES })
   bookingType: BookingType;
 
   @Prop({ required: true, type: Number, min: 1 })
@@ -85,7 +85,7 @@ export class Refund {
   @Prop({ required: true })
   stripeRefundId: string;
 
-  @Prop({ required: true, enum: REFUND_STATUSES })
+  @Prop({ required: true, type: String, enum: REFUND_STATUSES })
   status: RefundStatus;
 
   @Prop({ required: true })
@@ -112,7 +112,7 @@ export class WebhookEvent {
   @Prop({ required: true, type: Date })
   processedAt: Date;
 
-  @Prop({ required: true, enum: WEBHOOK_OUTCOMES })
+  @Prop({ required: true, type: String, enum: WEBHOOK_OUTCOMES })
   outcome: WebhookOutcome;
 }
 

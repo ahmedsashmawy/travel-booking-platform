@@ -1,3 +1,4 @@
+import { timingSafeEqual } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { ClientSession, Model, Types } from 'mongoose';
@@ -53,7 +54,8 @@ export class SessionsService {
     presentedJti: string,
     request: Request,
   ): Promise<SessionTokens> {
-    if (hashToken(presentedJti) !== session.refreshJtiHash) {
+    if (!hashesMatch(hashToken(presentedJti), session.refreshJtiHash)) {
+      await this.revoke(String(session._id));
       throw new AppError('AUTH_REQUIRED', 'That session is no longer valid.');
     }
 
@@ -139,4 +141,11 @@ export class SessionsService {
       refreshToken: this.tokens.signRefresh(String(user._id), sessionId, jti),
     };
   }
+}
+
+function hashesMatch(left: string, right: string): boolean {
+  const leftBuf = Buffer.from(left, 'utf8');
+  const rightBuf = Buffer.from(right, 'utf8');
+  if (leftBuf.length !== rightBuf.length) return false;
+  return timingSafeEqual(leftBuf, rightBuf);
 }

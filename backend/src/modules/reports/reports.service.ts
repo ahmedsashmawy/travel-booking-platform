@@ -84,10 +84,26 @@ export class ReportsService {
   async create(reporter: AuthContext, dto: CreateReportDto): Promise<ReportView> {
     const reporterId = parseObjectId(reporter.userId, 'userId');
     const targetId = parseObjectId(dto.targetId, 'targetId');
+    const filter: Record<string, unknown> = { _id: targetId, isHidden: { $ne: true } };
+    if (dto.targetType === 'post') filter.status = 'published';
+    if (dto.targetType === 'itinerary') filter.visibility = 'public';
     const target = await this.connection
-      .collection(CONTENT_COLLECTIONS[dto.targetType])
-      .findOne({ _id: targetId });
+      .collection<{ _id: Types.ObjectId; authorId?: Types.ObjectId; userId?: Types.ObjectId }>(
+        CONTENT_COLLECTIONS[dto.targetType],
+      )
+      .findOne(filter, { projection: { _id: 1, authorId: 1, userId: 1 } });
     if (!target) throw new AppError('NOT_FOUND', `${CONTENT_LABELS[dto.targetType]} not found.`);
+    if (dto.targetType === 'post' || dto.targetType === 'itinerary') {
+      const ownerId = dto.targetType === 'post' ? target.authorId : target.userId;
+      const owner = ownerId
+        ? await this.connection
+            .collection<{ status?: string }>('users')
+            .findOne({ _id: ownerId }, { projection: { status: 1 } })
+        : null;
+      if (owner?.status === 'deactivated') {
+        throw new AppError('NOT_FOUND', `${CONTENT_LABELS[dto.targetType]} not found.`);
+      }
+    }
 
     const already = await this.reports.exists({
       reporterId,
@@ -151,6 +167,7 @@ export class ReportsService {
         await this.setHidden(current.targetType, current.targetId, session);
       } else if (dto.action === 'delete') {
         const removed = await this.removeContent(current.targetType, current.targetId, session);
+        await this.closeSiblingReports(current.targetType, current.targetId, id, actorId, session);
         if (removed) {
           await this.audit.record(
             actorId,
@@ -208,6 +225,7 @@ export class ReportsService {
     await this.transactions.run(async (session) => {
       const removed = await this.removeContent(type, id, session);
       if (!removed) throw new AppError('NOT_FOUND', `${CONTENT_LABELS[type]} not found.`);
+      await this.closeSiblingReports(type, id, undefined, actorId, session);
       await this.audit.record(actorId, 'content_deleted', type, id, { contentType: type }, { session });
     });
     return { _id: id.toString(), type, deleted: true };
@@ -221,19 +239,27 @@ export class ReportsService {
   ): Promise<void> {
     const collection = this.connection.collection(CONTENT_COLLECTIONS[type]);
     let hotelId: Types.ObjectId | undefined;
+    let postId: Types.ObjectId | undefined;
     if (type === 'review') {
       const review = await collection.findOne<{ hotelId?: Types.ObjectId }>(
         { _id: id },
         { projection: { hotelId: 1 }, session },
       );
       hotelId = review?.hotelId;
+    } else if (type === 'comment') {
+      const comment = await collection.findOne<{ postId?: Types.ObjectId }>(
+        { _id: id },
+        { projection: { postId: 1 }, session },
+      );
+      postId = comment?.postId;
     }
     const result = await collection.updateOne({ _id: id }, { $set: { isHidden: true } }, { session });
     if (result.matchedCount === 0) throw new AppError('NOT_FOUND', `${CONTENT_LABELS[type]} not found.`);
     if (type === 'review' && hotelId) await this.recalculateHotelRating(hotelId, session);
+    if (type === 'comment' && postId) await this.recalculatePostCounters(postId, session);
   }
 
-  /** Delete the item, then apply the parent-counter side effect from the removed row. */
+  /** Delete the item, then cascade children or apply the parent-counter side effect. */
   private async removeContent(
     type: ReportTargetType,
     id: Types.ObjectId,
@@ -245,12 +271,36 @@ export class ReportsService {
     if (!removed) return null;
 
     const doc = removed as RemovedContent;
-    if (type === 'review' && doc.hotelId) {
+    if (type === 'post') {
+      await Promise.all([
+        this.connection.collection('comments').deleteMany({ postId: id }, { session }),
+        this.connection.collection('likes').deleteMany({ postId: id }, { session }),
+      ]);
+    } else if (type === 'review' && doc.hotelId) {
       await this.recalculateHotelRating(doc.hotelId, session);
     } else if (type === 'comment' && doc.postId) {
       await this.recalculatePostCounters(doc.postId, session);
     }
     return doc;
+  }
+
+  private async closeSiblingReports(
+    targetType: ReportTargetType,
+    targetId: Types.ObjectId,
+    excludeReportId: Types.ObjectId | undefined,
+    actorId: Types.ObjectId,
+    session?: ClientSession,
+  ): Promise<void> {
+    await this.reports.updateMany(
+      {
+        targetType,
+        targetId,
+        status: 'open',
+        ...(excludeReportId ? { _id: { $ne: excludeReportId } } : {}),
+      },
+      { $set: { status: 'removed', resolvedBy: actorId, resolvedAt: new Date() } },
+      { session },
+    );
   }
 
   /** PLAN.md 6: ratingAvg / ratingCount exclude hidden and deleted reviews. */
@@ -268,28 +318,31 @@ export class ReportsService {
         { session },
       )
       .toArray();
+    const ratingAvg = stats?.avg ? Math.round(stats.avg * 100) / 100 : 0;
     await this.connection
       .collection('hotels')
       .updateOne(
         { _id: hotelId },
-        { $set: { ratingCount: stats?.count ?? 0, ratingAvg: stats?.avg ?? 0 } },
+        { $set: { ratingCount: stats?.count ?? 0, ratingAvg } },
         { session },
       );
   }
 
-  /** PLAN.md 6: a deleted comment lowers commentCount and the stored score. */
+  /** Recomputes commentCount from visible comments and updates the stored post score. */
   private async recalculatePostCounters(
     postId: Types.ObjectId,
     session?: ClientSession,
   ): Promise<void> {
     const post = await this.connection
       .collection('posts')
-      .findOne<{ likeCount?: number; commentCount?: number }>(
+      .findOne<{ likeCount?: number }>(
         { _id: postId },
-        { projection: { likeCount: 1, commentCount: 1 }, session },
+        { projection: { likeCount: 1 }, session },
       );
     if (!post) return;
-    const commentCount = Math.max(0, (post.commentCount ?? 1) - 1);
+    const commentCount = await this.connection
+      .collection('comments')
+      .countDocuments({ postId, isHidden: { $ne: true } }, { session });
     const likeCount = post.likeCount ?? 0;
     await this.connection
       .collection('posts')

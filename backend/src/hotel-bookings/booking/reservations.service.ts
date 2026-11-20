@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable, Optional } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 
@@ -16,6 +16,7 @@ import { HOTEL_MODEL, hotelClock, HotelRecord } from '../hotel-fields';
 import { HotelFailure } from '../hotel-failure';
 import { isCalendarDate } from '../../modules/hotels/date-ranges';
 import { groupBookings } from '../lifecycle';
+import { PAYMENTS_PORT, type PaymentsPort } from '../ports';
 import { HOTEL_BOOKING_MODEL, HotelBookingModel } from '../schemas/hotel-booking.schema';
 import { HotelBookingView, StoredBooking, toBookingView } from './booking-view';
 import { HotelBookingService } from './hotel-booking.service';
@@ -51,6 +52,7 @@ export class HotelReservationsService {
     private readonly bookingService: HotelBookingService,
     private readonly timezone: TimezoneService,
     private readonly access: HotelAccessService,
+    @Optional() @Inject(PAYMENTS_PORT) private readonly payments?: PaymentsPort,
   ) {}
 
   /**
@@ -84,9 +86,25 @@ export class HotelReservationsService {
       ['past', groups.past.reverse()],
       ['cancelled', groups.cancelled.reverse()],
     ];
+    const refundIds = bookings
+      .map((b) => b.cancellation?.refundId)
+      .filter((id): id is Types.ObjectId => id !== undefined);
+    const refundStatuses =
+      refundIds.length > 0 && this.payments?.getRefundStatuses
+        ? await this.payments.getRefundStatuses(refundIds)
+        : new Map();
     const items = ordered
       .filter(([group]) => filters.group === undefined || filters.group === group)
-      .flatMap(([group, list]) => list.map((b) => ({ ...toBookingView(b, hotels.get(String(b.hotelId))), group })));
+      .flatMap(([group, list]) =>
+        list.map((b) => ({
+          ...toBookingView(
+            b,
+            hotels.get(String(b.hotelId)),
+            b.cancellation?.refundId ? refundStatuses.get(String(b.cancellation.refundId)) : undefined,
+          ),
+          group,
+        })),
+      );
     return paginateArray(items, filters.page);
   }
 
@@ -101,7 +119,11 @@ export class HotelReservationsService {
   ): Promise<HotelBookingView & { cancellationPreview?: CancellationQuote }> {
     const booking = await this.bookingService.ownBooking(bookingId, userId, null);
     const hotel = await this.hotels.findById(booking.hotelId).lean<HotelRecord>();
-    const view = toBookingView(booking, hotel ?? undefined);
+    const refundStatus =
+      booking.cancellation?.refundId && this.payments?.getRefundStatus
+        ? await this.payments.getRefundStatus(booking.cancellation.refundId)
+        : undefined;
+    const view = toBookingView(booking, hotel ?? undefined, refundStatus);
     if (booking.status !== 'confirmed' || !hotel) return view;
     return { ...view, cancellationPreview: this.bookingService.quote(booking, hotel, now) };
   }

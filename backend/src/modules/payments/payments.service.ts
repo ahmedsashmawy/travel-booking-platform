@@ -134,12 +134,23 @@ export class PaymentsService {
   }
 
   /** Reuses the booking's single intent; never creates a second one (api-conventions 10). */
-  private async reuse(payment: PaymentDocument, booking: BookingView): Promise<PaymentIntentResponse> {
-    if (payment.status === 'succeeded') {
-      return { paymentId: String(payment._id), clientSecret: '', status: 'succeeded' };
+  private async reuse(existing: PaymentDocument, booking: BookingView): Promise<PaymentIntentResponse> {
+    if (existing.amountMinor !== booking.totalMinor) {
+      throw new AppError('VERSION_CONFLICT', 'The booking total changed after its payment intent was created.', [
+        { paymentAmountMinor: existing.amountMinor, bookingTotalMinor: booking.totalMinor },
+      ]);
+    }
+    if (!booking.paymentId) {
+      await this.runner.run((session) =>
+        this.bookings.attachPayment(booking.type, booking.id, existing._id, session),
+      );
     }
 
-    const intent = await this.stripe.retrieveIntent(payment.stripePaymentIntentId);
+    if (existing.status === 'succeeded') {
+      return { paymentId: String(existing._id), clientSecret: '', status: 'succeeded' };
+    }
+
+    const intent = await this.stripe.retrieveIntent(existing.stripePaymentIntentId);
     if (!intent) {
       throw new AppError('INTERNAL', 'Stripe no longer knows this booking’s payment intent.');
     }
@@ -150,10 +161,10 @@ export class PaymentsService {
       ]);
     }
 
-    await this.syncStatus(payment, intent);
+    await this.syncStatus(existing, intent);
 
     return {
-      paymentId: String(payment._id),
+      paymentId: String(existing._id),
       clientSecret: intent.clientSecret ?? '',
       status: intentStatusToPaymentStatus(intent.status),
     };
@@ -216,7 +227,11 @@ export class PaymentsService {
 
     // `moved` is not an error here: a payment that landed after its hold expired
     // is refunded, recorded and notified, and Stripe still gets 200 (P7.md 7).
-    if (outcome === 'moved') await this.refundExpiredPayment(event.data.object.id);
+    // On `duplicate` of a late succeeded event, still call the idempotent auto-refund
+    // so a transient failure on the first delivery is retried cleanly.
+    if (outcome === 'moved' || (outcome === 'duplicate' && event.type === 'payment_intent.succeeded')) {
+      await this.refundExpiredPayment(event.data.object.id);
+    }
 
     return { received: true };
   }
@@ -230,13 +245,13 @@ export class PaymentsService {
       bookingType,
       bookingId: new Types.ObjectId(bookingId),
       purpose: BOOKING_PURPOSE,
-      status: 'pending',
+      status: { $in: ['pending', 'failed'] },
     });
     if (!payment) return false;
 
     await this.stripe.cancelIntent(payment.stripePaymentIntentId);
     await this.payments.updateOne(
-      { _id: payment._id, status: 'pending' },
+      { _id: payment._id, status: { $in: ['pending', 'failed'] } },
       { $set: { status: 'failed' } },
     );
     return true;

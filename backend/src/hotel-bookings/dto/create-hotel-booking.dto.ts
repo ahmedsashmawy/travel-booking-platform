@@ -1,6 +1,7 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
+  ArrayMaxSize,
   ArrayMinSize,
   ArrayUnique,
   IsArray,
@@ -73,6 +74,7 @@ export class CreateHotelBookingDto {
   @ValidateNested({ each: true })
   @Type(() => BookingRoomDto)
   @ArrayMinSize(1)
+  @ArrayMaxSize(20)
   @ArrayUnique((room: BookingRoomDto) => room.roomId, { message: 'rooms must not repeat a room' })
   rooms!: BookingRoomDto[];
 }

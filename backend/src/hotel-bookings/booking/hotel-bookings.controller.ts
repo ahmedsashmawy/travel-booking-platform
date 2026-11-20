@@ -92,8 +92,7 @@ export class HotelBookingsController {
     summary: 'HTL-21: cancel a whole Confirmed reservation (`confirm:false` previews, `confirm:true` cancels)',
     description:
       'Allowed before the check-in date in the hotel\'s zone. The refund follows the cancellation tier for the days remaining and is ' +
-      'computed on the full total; every room-night is released. Until the payments module (P7) is merged, a cancellation that ' +
-      'would refund money is refused with VERSION_CONFLICT and changes nothing; a 0% refund cancels.',
+      'computed on the full total; every room-night is released and eligible refunds are issued via the payments module.',
   })
   @ApiOkResponse({
     description: '`confirm:false`: the preview { allowed, daysRemaining, refundPercent, refundMinor, feeMinor }. `confirm:true`: { booking, refund }.',
@@ -101,7 +100,7 @@ export class HotelBookingsController {
   @ApiBadRequestResponse({ description: 'VALIDATION_FAILED: `confirm` missing or not a boolean, or a bad id' })
   @ApiForbiddenResponse({ description: 'FORBIDDEN: not a registered user' })
   @ApiNotFoundResponse({ description: NOT_YOURS })
-  @ApiConflictResponse({ description: 'VERSION_CONFLICT: not Confirmed, on or after the check-in date, or refunds unavailable until P7' })
+  @ApiConflictResponse({ description: 'VERSION_CONFLICT: not Confirmed, or on or after the check-in date' })
   cancel(
     @CurrentAuth() auth: AuthContext,
     @Param('id', ParseObjectIdPipe) id: string,

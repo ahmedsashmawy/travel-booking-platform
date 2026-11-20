@@ -1,4 +1,4 @@
-import { ApiProperty, ApiPropertyOptional, PartialType } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional, PartialType, PickType } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
   IsArray,
@@ -27,9 +27,9 @@ export class BaggagePolicyDto {
   @Min(1)
   maxBagKg: number;
 
-  @ApiProperty({ example: 2500, minimum: 0, description: 'Integer minor units per extra bag.' })
+  @ApiProperty({ example: 2500, minimum: 1, description: 'Integer minor units per extra bag.' })
   @IsInt()
-  @Min(0)
+  @Min(1)
   extraBagPriceMinor: number;
 
   @ApiProperty({ example: 2, minimum: 0 })
@@ -97,7 +97,7 @@ export class CreateAirlineDto {
 
   @ApiPropertyOptional({ example: 'https://cdn.example.com/airlines/ms.png' })
   @IsOptional()
-  @IsUrl()
+  @IsUrl({ protocols: ['http', 'https'], require_protocol: true })
   logoUrl?: string;
 
   @ApiPropertyOptional({ example: true, default: true })
@@ -113,4 +113,7 @@ export class CreateAirlineDto {
 }
 
 /** FLT-01: the owning moderator edits name, code and logo. */
-export class UpdateAirlineDto extends PartialType(CreateAirlineDto) {}
+export class UpdateAirlineDto extends PartialType(
+  PickType(CreateAirlineDto, ['name', 'code', 'logoUrl'] as const),
+  { skipNullProperties: false },
+) {}

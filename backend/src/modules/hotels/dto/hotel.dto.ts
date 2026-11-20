@@ -11,6 +11,7 @@ import {
   Max,
   MaxLength,
   Min,
+  ValidateIf,
   ValidateNested,
 } from 'class-validator';
 import { CLOCK_TIME } from '../hotel-policy';
@@ -65,7 +66,7 @@ export class CreateHotelDto {
   starClass: number;
 
   @ApiPropertyOptional({ type: [String], example: ['Wi-Fi', 'Pool', 'Breakfast'], maxItems: 30 })
-  @IsOptional()
+  @ValidateIf((_object, value) => value !== undefined)
   @Transform(trimEach)
   @IsArray()
   @ArrayMaxSize(30)
@@ -95,6 +96,7 @@ export class CreateHotelDto {
  */
 export class UpdateHotelDto extends PartialType(
   PickType(CreateHotelDto, ['name', 'address', 'cityId', 'countryCode', 'description', 'starClass', 'amenities'] as const),
+  { skipNullProperties: false },
 ) {}
 
 export class HotelCancellationTierDto {

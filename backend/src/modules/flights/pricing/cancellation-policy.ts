@@ -59,6 +59,11 @@ export function computeRefund(
     ]);
   }
 
+  if (departureUtc.getTime() <= now.getTime()) {
+    throw new AppError('FLIGHT_DEPARTING', 'That flight has already departed.', [
+      { field: 'departureUtc', issue: 'cancellation is closed after departure' },
+    ]);
+  }
   const daysBefore = daysBeforeDeparture(departureUtc, now);
   if (daysBefore < 0) {
     throw new AppError('FLIGHT_DEPARTING', 'That flight has already departed.', [

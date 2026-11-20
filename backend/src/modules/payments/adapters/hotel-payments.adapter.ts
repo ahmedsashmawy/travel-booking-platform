@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import type { ClientSession, Types } from 'mongoose';
 
+import type { RefundStatus } from '../../../database/schemas/payment.schema';
 import type { PaymentsPort } from '../../../hotel-bookings/ports';
 import { PaymentsService } from '../payments.service';
 import { RefundsService } from '../refunds.service';
@@ -38,5 +39,13 @@ export class HotelPaymentsAdapter implements PaymentsPort {
 
   async cancelPaymentIntent(bookingId: Types.ObjectId): Promise<void> {
     await this.payments.cancelIntentForBooking('hotel', String(bookingId));
+  }
+
+  async getRefundStatus(refundId: Types.ObjectId): Promise<RefundStatus | undefined> {
+    return this.refunds.statusById(refundId);
+  }
+
+  async getRefundStatuses(refundIds: Types.ObjectId[]): Promise<Map<string, RefundStatus>> {
+    return this.refunds.statusesForIds(refundIds);
   }
 }

@@ -14,7 +14,7 @@ import {
 
 import { BOOKING_STATUSES, BookingStatus } from '../../../common/enums/booking-status';
 import { PageQueryDto } from '../../../common/pagination/pagination';
-import { PASSWORD_MESSAGE, PASSWORD_PATTERN } from '../../../common/security/password.rules';
+import { PASSWORD_MAX_LENGTH, PASSWORD_MESSAGE, PASSWORD_PATTERN } from '../../../common/security/password.rules';
 import {
   USER_ROLES,
   USER_STATUSES,
@@ -69,6 +69,7 @@ export class CreateModeratorDto {
     description: 'Set by the admin; >=8 characters with at least one letter and one digit.',
   })
   @IsString()
+  @MaxLength(PASSWORD_MAX_LENGTH)
   @Matches(PASSWORD_PATTERN, { message: PASSWORD_MESSAGE })
   password: string;
 

@@ -187,7 +187,7 @@ export class ItinerariesService {
     const doc = await this.model.findById(id).lean().exec();
     // Absent -> 404; present but private to someone else -> 403 (P8 §6 "private itinerary 403").
     if (!doc) throw this.notFound('Itinerary');
-    if (String(doc.userId) !== String(caller.userId)) {
+    if (String(doc.userId) !== String(caller.userId) && caller.role !== 'admin') {
       throw new AppError('FORBIDDEN', 'This itinerary is private.');
     }
     return this.view(doc as unknown as StoredItinerary, await this.quote(query.display, caller));
@@ -305,10 +305,15 @@ export class ItinerariesService {
       (cost) => String(cost.dayId) !== String(dayId),
     );
 
-    await this.model.updateOne(
-      { _id: id, userId: caller.userId },
+    const removed = await this.model.updateOne(
+      { _id: id, userId: caller.userId, version: doc.version },
       { $set: { days: remaining, transportCosts }, $inc: { version: 1 } },
     );
+    if (removed.matchedCount === 0) {
+      throw new AppError('VERSION_CONFLICT', 'The itinerary changed; reload and retry.', [
+        { currentVersion: doc.version },
+      ]);
+    }
     return this.get(caller, id);
   }
 
@@ -600,18 +605,23 @@ export class ItinerariesService {
 
   /* ---------------------------------------------------- ITN-20 / 21 */
 
-  /** Public detail: public, not hidden, owner active. Never private data. */
-  async publicDetail(id: string, query: DisplayQueryDto = {}): Promise<ComputedItinerary> {
-    const doc = await this.model
-      .findOne({ _id: id, visibility: 'public', isHidden: false })
-      .lean()
-      .exec();
-    if (!doc || !(await this.ownerIsActive(doc.userId))) {
+  /** Public detail: public, not hidden (unless owner/admin), owner active. Never private data. */
+  async publicDetail(
+    id: string,
+    query: DisplayQueryDto = {},
+    viewer?: AuthContext,
+  ): Promise<ComputedItinerary> {
+    const doc = await this.model.findOne({ _id: id, visibility: 'public' }).lean().exec();
+    const isPrivileged =
+      viewer !== undefined &&
+      doc !== null &&
+      (viewer.role === 'admin' || String(doc.userId) === viewer.userId);
+    if (!doc || (!isPrivileged && (doc.isHidden || !(await this.ownerIsActive(doc.userId))))) {
       throw this.notFound('Public itinerary');
     }
     return this.view(
       doc as unknown as StoredItinerary,
-      await this.quote(query.display),
+      await this.quote(query.display, viewer),
     );
   }
 
@@ -626,7 +636,18 @@ export class ItinerariesService {
     if (query.city) match['days.cityId'] = query.city;
     if (query.search) {
       const pattern = new RegExp(escapeRegExp(query.search), 'i');
-      match.$or = [{ title: pattern }, { countries: pattern }, { 'days.cityId': pattern }];
+      const [countryIds, cityIds] = await Promise.all([
+        this.countries.distinct('_id', { name: pattern }).exec(),
+        this.cities.distinct('_id', { name: pattern }).exec(),
+      ]);
+      const orConditions: Record<string, unknown>[] = [
+        { title: pattern },
+        { countries: pattern },
+        { 'days.cityId': pattern },
+      ];
+      if (countryIds.length > 0) orConditions.push({ countries: { $in: countryIds } });
+      if (cityIds.length > 0) orConditions.push({ 'days.cityId': { $in: cityIds } });
+      match.$or = orConditions;
     }
     if (query.minDays !== undefined || query.maxDays !== undefined) {
       const size = { $size: '$days' };
@@ -648,7 +669,7 @@ export class ItinerariesService {
             as: 'owner',
           },
         },
-        { $match: { 'owner.status': 'active' } },
+        { $match: { 'owner.status': { $ne: 'deactivated' } } },
         // The joined user is only a filter; never publish passwordHash or email.
         { $unset: 'owner' },
         { $sort: { updatedAt: -1, _id: 1 } },
@@ -854,7 +875,7 @@ export class ItinerariesService {
     const returning = await this.searchUnion(
       destinations.map((code) => ({ from: code, to: origin._id })),
       returnDate,
-      query,
+      { ...query, page: 1 },
     );
     return { ...outbound, returnData: returning.data, returnMeta: returning.meta };
   }
@@ -892,8 +913,8 @@ export class ItinerariesService {
     }
 
     const currency = await this.currency.assertSupported(this.platformCurrency);
-    await this.model.updateOne(
-      { _id: id, userId: caller.userId, 'days._id': day._id },
+    const updated = await this.model.updateOne(
+      { _id: id, userId: caller.userId, version: doc.version, 'days._id': day._id },
       {
         $push: {
           'days.$.linkedBookings': {
@@ -907,6 +928,11 @@ export class ItinerariesService {
         $inc: { version: 1 },
       },
     );
+    if (updated.matchedCount === 0) {
+      throw new AppError('VERSION_CONFLICT', 'The itinerary changed; reload and retry.', [
+        { currentVersion: doc.version },
+      ]);
+    }
     return this.get(caller, id);
   }
 
@@ -1111,7 +1137,7 @@ export class ItinerariesService {
   }
 
   private async ownerIsActive(userId: unknown): Promise<boolean> {
-    return Boolean(await this.users.exists({ _id: userId, status: 'active' }));
+    return Boolean(await this.users.exists({ _id: userId, status: { $ne: 'deactivated' } }));
   }
 
   private async assertCountries(codes: string[]): Promise<string[]> {

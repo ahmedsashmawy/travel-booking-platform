@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectConnection } from '@nestjs/mongoose';
 import { Connection, Types } from 'mongoose';
 
+import { buildDateRangeFilter } from '../../common/dates/date-range';
 import { AnalyticsQueryDto, AnalyticsView, ProviderAnalyticsView } from './dto/admin.dto';
 
 interface GroupRow {
@@ -97,13 +98,10 @@ export class AdminAnalyticsService {
   }
 
   private matchStage(query: AnalyticsQueryDto): Record<string, unknown> {
-    if (!query.from && !query.to) return {};
-    return {
-      createdAt: {
-        ...(query.from ? { $gte: new Date(query.from) } : {}),
-        ...(query.to ? { $lte: new Date(query.to) } : {}),
-      },
-    };
+    const match: Record<string, unknown> = { status: { $in: ['confirmed', 'completed'] } };
+    const createdAt = buildDateRangeFilter(query.from, query.to);
+    if (createdAt) match.createdAt = createdAt;
+    return match;
   }
 
   private async names(

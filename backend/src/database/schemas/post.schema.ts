@@ -84,6 +84,7 @@ export type CommentDocument = HydratedDocument<Comment>;
 
 export const CommentSchema = SchemaFactory.createForClass(Comment);
 CommentSchema.index({ postId: 1, createdAt: 1 });
+CommentSchema.index({ authorId: 1 });
 
 @Schema({ collection: 'likes', versionKey: false })
 export class Like {

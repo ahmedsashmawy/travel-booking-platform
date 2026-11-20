@@ -11,6 +11,7 @@ import { expandNights } from '../inventory/nights';
 import { ROOM_MODEL, RoomRecord } from '../inventory/room-inventory.service';
 import { recalculateHotelRating } from '../reviews/reviews.service';
 import { HOTEL_BOOKING_MODEL, HotelBookingModel, HotelBookingSchema } from '../schemas/hotel-booking.schema';
+import { Payment, PaymentDocument, PaymentSchema } from '../../database/schemas/payment.schema';
 import { REVIEW_MODEL, ReviewModel, ReviewSchema } from '../schemas/review.schema';
 import { ROOM_NIGHT_MODEL, RoomNightModel, RoomNightSchema } from '../schemas/room-night.schema';
 
@@ -47,6 +48,7 @@ export async function seedHotelBookingsDemo(connection: Connection, logger = new
   const rooms = model<RoomRecord>(connection, ROOM_MODEL, RoomSchema);
   const users = model<UserDocument>(connection, User.name, UserSchema);
   const bookings = model<HotelBookingModel>(connection, HOTEL_BOOKING_MODEL, HotelBookingSchema);
+  const payments = model<PaymentDocument>(connection, Payment.name, PaymentSchema);
   const roomNights = model<RoomNightModel>(connection, ROOM_NIGHT_MODEL, RoomNightSchema);
   const reviews = model<ReviewModel>(connection, REVIEW_MODEL, ReviewSchema);
 
@@ -61,7 +63,11 @@ export async function seedHotelBookingsDemo(connection: Connection, logger = new
   const today = (offset: number) => timezone.dateInZone(new Date(Date.now() + offset * DAY_MS), hotel.timeZone);
 
   for (const demo of DEMO_BOOKINGS) {
-    if (await bookings.exists({ reference: demo.reference })) {
+    const existingBooking = await bookings
+      .findOne({ reference: demo.reference }, { _id: 1, totalMinor: 1, createdAt: 1 })
+      .lean();
+    if (existingBooking) {
+      await ensureSeededPayment(payments, existingBooking._id as Types.ObjectId, guestId, demo.reference, existingBooking.totalMinor);
       logger.log(`Hotel booking ${demo.reference} already exists; left unchanged.`);
       continue;
     }
@@ -117,12 +123,40 @@ export async function seedHotelBookingsDemo(connection: Connection, logger = new
     );
     await rooms.updateOne({ _id: room._id }, { $set: { everReserved: true } });
 
+    await ensureSeededPayment(payments, booking._id, guestId, demo.reference, subtotalMinor, bookedAt);
     if (demo.status === 'completed') {
       await reviews.create({ hotelId: hotel._id, bookingId: booking._id, userId: guestId, ...DEMO_REVIEW });
       await recalculateHotelRating(reviews, hotels, hotel._id, null);
     }
     logger.log(`Hotel booking ${demo.reference}: ${demo.status}, room ${demo.roomNumber}, ${checkIn}..${checkOut}.`);
   }
+}
+
+async function ensureSeededPayment(
+  payments: Model<PaymentDocument>,
+  bookingId: Types.ObjectId,
+  userId: Types.ObjectId,
+  reference: string,
+  amountMinor: number,
+  createdAt = new Date(),
+): Promise<void> {
+  await payments.updateOne(
+    { bookingType: 'hotel', bookingId, purpose: 'booking' },
+    {
+      $setOnInsert: {
+        bookingType: 'hotel',
+        bookingId,
+        userId,
+        amountMinor,
+        currency: (process.env.PLATFORM_CURRENCY ?? 'USD').toUpperCase(),
+        stripePaymentIntentId: `pi_seed_${reference.toLowerCase()}`,
+        status: 'succeeded',
+        purpose: 'booking',
+        createdAt,
+      },
+    },
+    { upsert: true },
+  );
 }
 
 /** A verified registered user, as `POST /api/auth/register` makes one. The password is shown once. */

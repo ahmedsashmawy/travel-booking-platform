@@ -90,6 +90,7 @@ export interface SearchFlight {
   arrivalUtc: string;
   durationMin: number;
   timeZone: string;
+  arrivalTimeZone: string;
   cabins: SearchCabin[];
 }
 
@@ -147,6 +148,7 @@ export class FlightSearchService {
       arrivalAirportId: query.arrivalAirportId,
       localDate: query.departureDate,
       timeZone: departureAirport.timeZone,
+      arrivalTimeZone: arrivalAirport.timeZone,
       seatsRequired,
       query,
       page: query.page ?? 1,
@@ -163,6 +165,7 @@ export class FlightSearchService {
       arrivalAirportId: query.departureAirportId,
       localDate: query.returnDate as string,
       timeZone: arrivalAirport.timeZone,
+      arrivalTimeZone: departureAirport.timeZone,
       seatsRequired,
       query,
       page: 1,
@@ -187,6 +190,11 @@ export class FlightSearchService {
           ? (query.adults ?? 0) + (query.children ?? 0)
           : 0;
 
+    if (typed && (query.infants ?? 0) > 0 && (query.adults ?? 0) < 1) {
+      throw new AppError('VALIDATION_FAILED', 'An infant must travel with an adult.', [
+        { field: 'adults', issue: 'must be at least 1 when infants > 0' },
+      ]);
+    }
     if (!Number.isInteger(seats) || seats < 1) {
       throw new AppError('VALIDATION_FAILED', 'A search needs at least one seat-taking passenger.', [
         { field: 'passengers', issue: 'must be at least 1, or adults + children must be at least 1' },
@@ -200,6 +208,7 @@ export class FlightSearchService {
     arrivalAirportId: string;
     localDate: string;
     timeZone: string;
+    arrivalTimeZone: string;
     seatsRequired: number;
     query: SearchFlightsQueryDto;
     page: number;
@@ -286,7 +295,9 @@ export class FlightSearchService {
     );
 
     return {
-      data: facet.data.map((row) => this.toSearchFlight(row, input.timeZone, airlinesById)),
+      data: facet.data.map((row) =>
+        this.toSearchFlight(row, input.timeZone, input.arrivalTimeZone, airlinesById),
+      ),
       meta: buildMeta(total, page),
     };
   }
@@ -294,6 +305,7 @@ export class FlightSearchService {
   private toSearchFlight(
     row: AggregatedFlightRow,
     timeZone: string,
+    arrivalTimeZone: string,
     airlines: Map<string, AirlineRow>,
   ): SearchFlight {
     const cabins = row.cabins
@@ -319,6 +331,7 @@ export class FlightSearchService {
       arrivalUtc: row.arrivalUtc.toISOString(),
       durationMin: row.durationMin,
       timeZone,
+      arrivalTimeZone,
       cabins,
     };
   }

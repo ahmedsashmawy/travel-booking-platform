@@ -12,7 +12,7 @@ import {
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 
-import { CurrentAuth, Public, Roles } from '../../common/auth/auth.decorators';
+import { CurrentAuth, OptionalAuth, Roles } from '../../common/auth/auth.decorators';
 import type { AuthContext } from '../../common/auth/auth.decorators';
 import { PageQueryDto } from '../../common/pagination/pagination';
 import { ParseObjectIdPipe } from '../../common/validation/parse-object-id.pipe';
@@ -49,9 +49,9 @@ export class HotelReviewsController {
     return this.reviews.createReview(bookingId, auth.userId, dto);
   }
 
-  @Public()
+  @OptionalAuth()
   @Get('hotels/:id/reviews')
-  @ApiOperation({ summary: 'HTL-24: the reviews of a hotel, newest first', description: 'Public. Hidden reviews are left out. 10 per page.' })
+  @ApiOperation({ summary: 'HTL-24: the reviews of a hotel, newest first', description: 'Public (shows hidden reviews only to their author or an admin). 10 per page.' })
   @ApiOkResponse({
     description: `\`{ data, meta }\`; \`meta\` also carries the hotel's \`ratingAvg\` and \`ratingCount\` (api-conventions.md 5). Each review: ${REVIEW_VIEW}.`,
     schema: {
@@ -75,8 +75,12 @@ export class HotelReviewsController {
   })
   @ApiBadRequestResponse({ description: 'VALIDATION_FAILED: bad id or page' })
   @ApiNotFoundResponse({ description: 'NOT_FOUND: no such hotel' })
-  listForHotel(@Param('id', ParseObjectIdPipe) hotelId: string, @Query() query: PageQueryDto) {
-    return this.reviews.listHotelReviews(hotelId, query.page);
+  listForHotel(
+    @Param('id', ParseObjectIdPipe) hotelId: string,
+    @Query() query: PageQueryDto,
+    @CurrentAuth() auth?: AuthContext,
+  ) {
+    return this.reviews.listHotelReviews(hotelId, query.page, auth);
   }
 
   @Patch('reviews/:id')

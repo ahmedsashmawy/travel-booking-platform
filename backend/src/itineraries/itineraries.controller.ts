@@ -19,7 +19,7 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 
-import { AuthContext, CurrentAuth, Public } from '../common/auth/auth.decorators';
+import { AuthContext, CurrentAuth, OptionalAuth, Public } from '../common/auth/auth.decorators';
 import { ParseObjectIdPipe } from '../common/validation/parse-object-id.pipe';
 import { MediaUpload } from '../modules/media/media.module';
 import type { UploadedMediaFile } from '../modules/media/media.types';
@@ -73,7 +73,7 @@ export class ItinerariesController {
   }
 
   @Get('public/:id')
-  @Public()
+  @OptionalAuth()
   @ApiOperation({
     summary: 'ITN-21 - Read a public itinerary',
     description: 'Read-only; sets no cookie. A private or hidden itinerary is 404.',
@@ -81,8 +81,9 @@ export class ItinerariesController {
   publicDetail(
     @Param('id', ParseObjectIdPipe) id: string,
     @Query() query: DisplayQueryDto,
+    @CurrentAuth() user?: AuthContext,
   ) {
-    return this.itineraries.publicDetail(id, query);
+    return this.itineraries.publicDetail(id, query, user);
   }
 
   /* ------------------------------------------------ ITN-01 / 03 / 20 */
@@ -135,6 +136,7 @@ export class ItinerariesController {
   }
 
   @Get(':id/hotels')
+  @ApiCookieAuth('access')
   @ApiOperation({
     summary: 'ITN-25 - Search hotels for one of the itinerary’s city groups',
     description:
@@ -182,6 +184,7 @@ export class ItinerariesController {
   }
 
   @Post(':id/bookings')
+  @ApiCookieAuth('access')
   @ApiOperation({
     summary: 'ITN-27 - Link a confirmed booking to an itinerary day',
     description:
@@ -196,6 +199,7 @@ export class ItinerariesController {
   }
 
   @Delete(':id/bookings/:bookingId')
+  @ApiCookieAuth('access')
   @ApiOperation({
     summary: 'ITN-27 - Unlink a booking from an itinerary',
     description: 'Removes the link, not the booking; its cost leaves the budget totals.',
@@ -331,6 +335,7 @@ export class ActivitiesController {
   }
 
   @Post(':id/images')
+  @ApiCookieAuth('access')
   @UseInterceptors(MediaUpload())
   @ApiConsumes('multipart/form-data')
   @ApiBody({
@@ -355,6 +360,7 @@ export class ActivitiesController {
   }
 
   @Delete(':id/images/:imageId')
+  @ApiCookieAuth('access')
   @ApiOperation({
     summary: 'ITN-12 - Remove an image from an activity',
     description: "The media row and its file go together; someone else's image is 404.",

@@ -15,6 +15,6 @@ export class AssignSeatDto {
 
   @ApiProperty({ example: '12A', description: 'Row and letter (A-K, no I).' })
   @IsString()
-  @Matches(/^[0-9]+[A-Ka-k]$/)
+  @Matches(/^[1-9][0-9]*[A-HJKa-hjk]$/)
   seatNo: string;
 }

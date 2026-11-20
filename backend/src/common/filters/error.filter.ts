@@ -175,6 +175,8 @@ function codeForStatus(status: number): ErrorCode {
       return 'NOT_FOUND';
     case 409:
       return 'DUPLICATE';
+    case 413:
+      return 'UPLOAD_REJECTED';
     default:
       return 'INTERNAL';
   }

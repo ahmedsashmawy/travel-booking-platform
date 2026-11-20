@@ -42,3 +42,6 @@ export type AuditLogDocument = HydratedDocument<AuditLog>;
 
 export const AuditLogSchema = SchemaFactory.createForClass(AuditLog);
 AuditLogSchema.index({ createdAt: 1 });
+AuditLogSchema.index({ actorId: 1, createdAt: -1 });
+AuditLogSchema.index({ action: 1, createdAt: -1 });
+AuditLogSchema.index({ targetType: 1, createdAt: -1 });

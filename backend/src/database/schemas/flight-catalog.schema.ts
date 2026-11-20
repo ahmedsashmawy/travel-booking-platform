@@ -36,7 +36,7 @@ export class BaggagePolicyDefinition {
   @Prop({ required: true, min: 1 })
   maxBagKg: number;
 
-  @Prop({ required: true, min: 0 })
+  @Prop({ required: true, min: 1 })
   extraBagPriceMinor: number;
 
   @Prop({ required: true, min: 0 })

@@ -50,10 +50,14 @@ export interface FlightBookingView {
 
 export interface FlightBookingsPort {
   /** Every booking with a segment on this flight and one of `statuses`. */
-  listForFlight(flightId: Types.ObjectId, statuses: BookingStatus[]): Promise<FlightBookingView[]>;
+  listForFlight(
+    flightId: Types.ObjectId,
+    statuses: BookingStatus[],
+    session?: ClientSession,
+  ): Promise<FlightBookingView[]>;
   findById(bookingId: Types.ObjectId): Promise<FlightBookingView | null>;
   /** Whether the flight has any booking at all (airports become immutable). */
-  countForFlight(flightId: Types.ObjectId): Promise<number>;
+  countForFlight(flightId: Types.ObjectId, session?: ClientSession): Promise<number>;
   markCancelled(bookingId: Types.ObjectId, session: ClientSession): Promise<boolean>;
   /** PAY-03: store the 100% cancellation snapshot with the refund row P7 wrote. */
   attachCancellationRefund(
@@ -62,5 +66,16 @@ export interface FlightBookingsPort {
     session?: ClientSession,
   ): Promise<void>;
   expireHold(bookingId: Types.ObjectId, session: ClientSession): Promise<boolean>;
-  setPassengerSeat(bookingId: Types.ObjectId, passengerIndex: number, seatNo: string): Promise<void>;
+  setPassengerSeat(
+    bookingId: Types.ObjectId,
+    passengerIndex: number,
+    seatNo: string,
+    session?: ClientSession,
+  ): Promise<void>;
+  syncSchedule(
+    flightId: Types.ObjectId,
+    departureUtc: Date,
+    arrivalUtc: Date,
+    session: ClientSession,
+  ): Promise<void>;
 }

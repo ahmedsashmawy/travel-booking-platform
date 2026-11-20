@@ -135,11 +135,11 @@ export class RoomInventoryService {
       throw err;
     }
 
-    // OQ-10 (data-model.md) proposal: a room counts as reserved from its first hold,
-    // which is what blocks deletion under HTL-06. Filtered so later holds write nothing.
+    // Mark reserved for HTL-06 deletion guard AND bump `lockVersion` on every reserve
+    // so Snapshot Isolation serializes concurrent room block/deactivation edits.
     await this.rooms.updateMany(
-      { _id: { $in: roomIds }, everReserved: { $ne: true } },
-      { $set: { everReserved: true } },
+      { _id: { $in: roomIds } },
+      { $set: { everReserved: true }, $inc: { lockVersion: 1 } },
       { session },
     );
   }

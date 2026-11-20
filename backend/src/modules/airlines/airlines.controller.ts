@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Param,
   Patch,
@@ -105,6 +106,16 @@ export class AirlinesController {
     @CurrentAuth() auth: AuthContext,
   ) {
     return this.airlines.setLogo(id, file, auth);
+  }
+
+  @Delete(':id/logo')
+  @Roles('moderator')
+  @ApiOperation({ summary: 'FLT-01, GEN-08: remove your airline logo (owning moderator)' })
+  @ApiOkResponse({ description: 'Logo removed (`{ deleted: true }`).' })
+  @ApiForbiddenResponse({ description: 'FORBIDDEN (not the owning moderator)' })
+  @ApiNotFoundResponse({ description: 'NOT_FOUND' })
+  removeLogo(@Param('id') id: string, @CurrentAuth() auth: AuthContext) {
+    return this.airlines.removeLogo(id, auth);
   }
 
   @Put(':id/baggage-policy')

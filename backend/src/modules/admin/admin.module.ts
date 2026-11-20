@@ -6,6 +6,7 @@ import { AuditModule } from '../audit/audit.module';
 import { AuthModule } from '../auth/auth.module';
 import { FlightsModule } from '../flights/flights.module';
 import { NotificationsModule } from '../notifications/notifications.module';
+import { PaymentsModule } from '../payments/payments.module';
 import { AdminController } from './admin.controller';
 import { AdminService } from './admin.service';
 import { AdminAnalyticsService } from './analytics.service';
@@ -20,6 +21,7 @@ import { ProvidersService } from './providers.service';
     AuditModule,
     NotificationsModule,
     FlightsModule,
+    PaymentsModule,
   ],
   controllers: [AdminController],
   providers: [AdminService, ProvidersService, AdminBookingsService, AdminAnalyticsService],

@@ -49,9 +49,13 @@ export class LocalFlightBookingsAdapter implements FlightBookingsPort {
     return this.connection.collection<BookingRow>('flight_bookings');
   }
 
-  async listForFlight(flightId: Types.ObjectId, statuses: BookingStatus[]): Promise<FlightBookingView[]> {
+  async listForFlight(
+    flightId: Types.ObjectId,
+    statuses: BookingStatus[],
+    session?: ClientSession,
+  ): Promise<FlightBookingView[]> {
     const rows = await this.bookings()
-      .find({ 'segments.flightId': flightId, status: { $in: statuses } })
+      .find({ 'segments.flightId': flightId, status: { $in: statuses } }, session ? { session } : {})
       .sort({ createdAt: 1 })
       .toArray();
 
@@ -66,14 +70,21 @@ export class LocalFlightBookingsAdapter implements FlightBookingsPort {
     return toView(row, row.segments?.[0]?.flightId);
   }
 
-  async countForFlight(flightId: Types.ObjectId): Promise<number> {
-    return this.bookings().countDocuments({ 'segments.flightId': flightId });
+  async countForFlight(flightId: Types.ObjectId, session?: ClientSession): Promise<number> {
+    return this.bookings().countDocuments({ 'segments.flightId': flightId }, session ? { session } : {});
   }
 
   async markCancelled(bookingId: Types.ObjectId, session: ClientSession): Promise<boolean> {
     const result = await this.bookings().updateOne(
       { _id: bookingId, status: 'confirmed' },
-      { $set: { status: 'cancelled' } },
+      {
+        $set: {
+          status: 'cancelled',
+          'cancellation.feeMinor': 0,
+          'cancellation.refundPercent': 100,
+          'cancellation.at': new Date(),
+        },
+      },
       { session },
     );
     return result.modifiedCount === 1;
@@ -107,10 +118,37 @@ export class LocalFlightBookingsAdapter implements FlightBookingsPort {
     return result.modifiedCount === 1;
   }
 
-  async setPassengerSeat(bookingId: Types.ObjectId, passengerIndex: number, seatNo: string): Promise<void> {
+  async setPassengerSeat(
+    bookingId: Types.ObjectId,
+    passengerIndex: number,
+    seatNo: string,
+    session?: ClientSession,
+  ): Promise<void> {
     await this.bookings().updateOne(
       { _id: bookingId },
       { $set: { [`passengers.${passengerIndex}.seatNo`]: seatNo } },
+      session ? { session } : {},
+    );
+  }
+
+  async syncSchedule(
+    flightId: Types.ObjectId,
+    departureUtc: Date,
+    arrivalUtc: Date,
+    session: ClientSession,
+  ): Promise<void> {
+    await this.bookings().updateMany(
+      { 'segments.flightId': flightId, status: { $in: ['pending_payment', 'confirmed'] } },
+      {
+        $set: {
+          'segments.$[seg].departureUtc': departureUtc,
+          'segments.$[seg].arrivalUtc': arrivalUtc,
+        },
+      },
+      {
+        arrayFilters: [{ 'seg.flightId': flightId }],
+        session,
+      },
     );
   }
 }

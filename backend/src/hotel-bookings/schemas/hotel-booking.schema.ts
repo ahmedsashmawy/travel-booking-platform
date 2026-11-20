@@ -154,3 +154,6 @@ HotelBookingSchema.index({ userId: 1, status: 1, checkIn: 1 });
 HotelBookingSchema.index({ status: 1, holdExpiresAt: 1 });
 /** HTL-22: a hotel's reservations. */
 HotelBookingSchema.index({ hotelId: 1, checkIn: 1 });
+/** Stays sweep and admin date-ordered lists. */
+HotelBookingSchema.index({ status: 1, checkOut: 1 });
+HotelBookingSchema.index({ createdAt: -1 });

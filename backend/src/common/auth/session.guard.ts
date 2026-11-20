@@ -66,7 +66,12 @@ export class SessionGuard implements CanActivate {
     const session = await this.sessions.findById(claims.sid).lean().exec();
 
     const now = Date.now();
-    if (!session || session.revokedAt || session.expiresAt.getTime() <= now) {
+    if (
+      !session ||
+      session.revokedAt ||
+      session.expiresAt.getTime() <= now ||
+      String(session.userId) !== claims.sub
+    ) {
       if (optional) return true;
       throw authRequired(request);
     }
@@ -110,7 +115,8 @@ export function authRequired(request: Request): AppError {
 }
 
 function cleanPath(request: Request): string {
-  return (request.originalUrl ?? request.url ?? '').split('?')[0];
+  const path = (request.originalUrl ?? request.url ?? '').split('?')[0];
+  return path.length > 1 ? path.replace(/\/+$/, '') : path;
 }
 
 function isAllowedDuringPasswordChange(request: Request): boolean {

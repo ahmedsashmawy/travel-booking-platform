@@ -33,12 +33,12 @@ export class StayDatesQueryDto extends PageQueryDto {
  */
 export class SearchHotelsQueryDto extends StayDatesQueryDto {
   @ApiPropertyOptional({ description: 'City id from the reference data. Required unless countryCode is given.', example: 'cairo' })
-  @ValidateIf((query: SearchHotelsQueryDto) => query.countryCode === undefined)
+  @ValidateIf((query: SearchHotelsQueryDto) => !query.countryCode)
   @IsString()
   cityId?: string;
 
   @ApiPropertyOptional({ description: 'Country code from the reference data. Required unless cityId is given.', example: 'EG' })
-  @ValidateIf((query: SearchHotelsQueryDto) => query.cityId === undefined)
+  @ValidateIf((query: SearchHotelsQueryDto) => !query.cityId)
   @Matches(/^[A-Z]{2}$/, { message: 'countryCode must be a two-letter country code' })
   countryCode?: string;
 

@@ -27,6 +27,9 @@ export class StripeAdapter implements StripePort {
     if (!key) {
       throw new AppError('INTERNAL', 'STRIPE_SECRET_KEY is not configured.');
     }
+    if (!key.startsWith('sk_test_') && !key.startsWith('rk_test_')) {
+      throw new AppError('INTERNAL', 'PAY-01 requires a Stripe test-mode key (sk_test_ or rk_test_).');
+    }
     this.client = new Stripe(key);
   }
 
@@ -80,12 +83,15 @@ export class StripeAdapter implements StripePort {
   }): Promise<StripeRefundView> {
     const refund = await this.call(
       () =>
-        this.client.refunds.create({
-          payment_intent: input.paymentIntentId,
-          amount: input.amountMinor,
-          reason: 'requested_by_customer',
-          metadata: { reason: input.reason },
-        }),
+        this.client.refunds.create(
+          {
+            payment_intent: input.paymentIntentId,
+            amount: input.amountMinor,
+            reason: 'requested_by_customer',
+            metadata: { reason: input.reason },
+          },
+          { idempotencyKey: `refund:${input.paymentIntentId}:${input.reason}:${input.amountMinor}` },
+        ),
       'refund',
     );
 
