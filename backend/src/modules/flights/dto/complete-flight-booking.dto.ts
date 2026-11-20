@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   ArrayMinSize,
@@ -41,6 +41,7 @@ export class ExtraBagDto {
 
 export class PassengerDto {
   @ApiProperty({ example: 'Mona Hassan', minLength: 2, maxLength: 80 })
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
   @IsString()
   @Length(2, 80)
   name!: string;
@@ -55,6 +56,7 @@ export class PassengerDto {
   passengerType!: PassengerType;
 
   @ApiProperty({ example: 'A12345678', minLength: 3, maxLength: 20 })
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
   @IsString()
   @Length(3, 20)
   passportNo!: string;

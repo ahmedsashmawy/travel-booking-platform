@@ -107,12 +107,15 @@ export class BlogService {
   // --- posts ---------------------------------------------------------------
 
   async create(authorId: string, dto: CreatePostDto): Promise<PostDetailView> {
+    if (dto.itineraryId !== undefined) {
+      await this.assertLinkableItinerary(dto.itineraryId, authorId);
+    }
     const post = await this.posts.create({
       authorId: asObjectId(authorId),
       title: dto.title.trim(),
       body: dto.body,
       tags: normaliseTags(dto.tags),
-      images: dto.images ?? [],
+      images: [],
       ...(dto.itineraryId ? { itineraryId: asObjectId(dto.itineraryId) } : {}),
       status: dto.status ?? 'draft',
       likeCount: 0,
@@ -170,7 +173,7 @@ export class BlogService {
       if (!author || author.status === 'deactivated') throw notFound();
     }
 
-    return this.detailFor(post, privileged);
+    return this.detailFor(post, { includeHidden: privileged, viewerId: viewer?.userId });
   }
 
   /** BLG-04/BLG-08: the author edits their own post. */
@@ -180,12 +183,30 @@ export class BlogService {
     if (dto.title !== undefined) post.title = dto.title.trim();
     if (dto.body !== undefined) post.body = dto.body;
     if (dto.tags !== undefined) post.tags = normaliseTags(dto.tags);
-    if (dto.images !== undefined) post.images = dto.images;
     if (dto.status !== undefined) post.status = dto.status;
-    if (dto.itineraryId !== undefined) post.itineraryId = asObjectId(dto.itineraryId);
+    if (dto.itineraryId === null) {
+      post.itineraryId = undefined;
+    } else if (dto.itineraryId !== undefined) {
+      await this.assertLinkableItinerary(dto.itineraryId, authorId);
+      post.itineraryId = asObjectId(dto.itineraryId);
+    }
     await post.save();
 
     return this.detailFor(post);
+  }
+
+  private async assertLinkableItinerary(itineraryId: string, authorId: string): Promise<void> {
+    const found = await this.connection.collection('itineraries').findOne(
+      {
+        _id: asObjectId(itineraryId),
+        isHidden: { $ne: true },
+        $or: [{ userId: asObjectId(authorId) }, { visibility: 'public' }],
+      },
+      { projection: { _id: 1 } },
+    );
+    if (!found) {
+      throw new AppError('NOT_FOUND', 'Itinerary not found.');
+    }
   }
 
   /** BLG-04: the author deletes their own post and everything attached to it. */
@@ -199,6 +220,9 @@ export class BlogService {
     await Promise.all([
       this.comments.deleteMany({ postId: deleted._id }),
       this.likes.deleteMany({ postId: deleted._id }),
+      ...(deleted.images ?? []).map((url) =>
+        this.media.remove(String(deleted._id), url).catch(() => undefined),
+      ),
     ]);
   }
 
@@ -232,7 +256,7 @@ export class BlogService {
     return commentView(comment, await this.authorOf(userId));
   }
 
-  /** BLG-07: deleting a comment takes it off the post's counters. */
+  /** BLG-07: deleting a comment takes it off the post's counters when visible. */
   async removeComment(userId: string, commentId: string): Promise<void> {
     const deleted = await this.comments.findOneAndDelete({
       _id: asObjectId(commentId),
@@ -240,10 +264,12 @@ export class BlogService {
     });
     if (!deleted) throw notFound();
 
-    await this.posts.updateOne(
-      { _id: deleted.postId, commentCount: { $gt: 0 } },
-      { $inc: { commentCount: -1, score: -1 } },
-    );
+    if (!deleted.isHidden) {
+      await this.posts.updateOne(
+        { _id: deleted.postId, commentCount: { $gt: 0 } },
+        { $inc: { commentCount: -1, score: -1 } },
+      );
+    }
   }
 
   // --- likes (BLG-06) ------------------------------------------------------
@@ -496,11 +522,19 @@ export class BlogService {
 
   private async detailFor(
     post: PostDocument,
-    includeHidden = false,
+    options: boolean | { includeHidden?: boolean; viewerId?: string } = false,
   ): Promise<PostDetailView> {
+    const includeHidden = typeof options === 'boolean' ? options : (options.includeHidden ?? false);
+    const viewerId = typeof options === 'boolean' ? undefined : options.viewerId;
+    const commentFilter: Record<string, unknown> = { postId: post._id };
+    if (!includeHidden) {
+      commentFilter.$or = viewerId
+        ? [{ isHidden: { $ne: true } }, { authorId: asObjectId(viewerId) }]
+        : [{ isHidden: { $ne: true } }];
+    }
     const author = await this.authorOf(post.authorId);
     const comments = await this.comments
-      .find({ postId: post._id, ...(includeHidden ? {} : { isHidden: { $ne: true } }) })
+      .find(commentFilter)
       .sort({ createdAt: 1, _id: 1 })
       .lean<RawCommentRow[]>();
 
@@ -643,16 +677,14 @@ function publicAuthor(author: AuthorView | undefined): { id?: string; name: stri
   return author ? { id: author.id, name: author.name } : { name: DELETED_USER };
 }
 
-/** Trims, drops blanks and de-duplicates case-insensitively, keeping the first spelling. */
+/** Trims, drops blanks, lowercases and de-duplicates tags. */
 export function normaliseTags(tags: string[] | undefined): string[] {
   const seen = new Set<string>();
   const result: string[] = [];
   for (const raw of tags ?? []) {
-    const tag = raw.trim().replace(/\s+/g, ' ');
-    if (!tag) continue;
-    const key = tag.toLowerCase();
-    if (seen.has(key)) continue;
-    seen.add(key);
+    const tag = raw.trim().replace(/\s+/g, ' ').toLowerCase();
+    if (!tag || seen.has(tag)) continue;
+    seen.add(tag);
     result.push(tag);
   }
   return result;

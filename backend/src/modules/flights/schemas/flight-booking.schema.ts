@@ -252,3 +252,7 @@ FlightBookingSchema.index({ userId: 1, status: 1, createdAt: -1 });
 
 /** The hold sweep and the changePending sweep (`PLAN.md` 8.7). */
 FlightBookingSchema.index({ status: 1, holdExpiresAt: 1 });
+
+/** Flight manifests, upcoming checks, and admin date-ordered lists. */
+FlightBookingSchema.index({ 'segments.flightId': 1, status: 1 });
+FlightBookingSchema.index({ createdAt: -1 });

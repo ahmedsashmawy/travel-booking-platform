@@ -165,14 +165,30 @@ export class RefundsService {
     return refund?.status;
   }
 
+  async statusById(refundId: Types.ObjectId): Promise<RefundStatus | undefined> {
+    const refund = await this.refunds.findById(refundId).select({ status: 1 }).lean().exec();
+    return refund?.status;
+  }
+
+  async statusesForIds(refundIds: Types.ObjectId[]): Promise<Map<string, RefundStatus>> {
+    if (refundIds.length === 0) return new Map();
+    const rows = await this.refunds
+      .find({ _id: { $in: refundIds } })
+      .select({ _id: 1, status: 1 })
+      .lean()
+      .exec();
+    return new Map(rows.map((row) => [String(row._id), row.status]));
+  }
+
   /**
-   * P7's binding for P6's HTL-21 cancel: record the refund row inside the
+   * P7's binding for P6's HTL-21 / P4's FLT-26 cancel: record the refund row inside the
    * caller's transaction, without talking to Stripe. `issueRecorded` sends it
    * once that transaction has committed. A booking paid before P7 has no row,
    * so the cancellation is refused rather than promising money it cannot send.
    */
   async createForCancellation(
     input: {
+      bookingType?: 'flight' | 'hotel';
       bookingId: Types.ObjectId;
       paymentId?: Types.ObjectId;
       amountMinor: number;
@@ -180,17 +196,18 @@ export class RefundsService {
     },
     session: ClientSession,
   ): Promise<{ refundId: Types.ObjectId }> {
+    const expectedType = input.bookingType ?? 'hotel';
     const payment = input.paymentId
       ? await this.payments.findById(input.paymentId).session(session)
       : await this.payments
-          .findOne({ bookingType: 'hotel', bookingId: input.bookingId, status: 'succeeded' })
+          .findOne({ bookingType: expectedType, bookingId: input.bookingId, status: 'succeeded' })
           .sort({ createdAt: -1 })
           .session(session);
 
     if (
       !payment ||
       payment.status !== 'succeeded' ||
-      payment.bookingType !== 'hotel' ||
+      payment.bookingType !== expectedType ||
       String(payment.bookingId) !== String(input.bookingId)
     ) {
       throw new AppError('NOT_FOUND', 'No successful payment to refund.');
@@ -224,31 +241,49 @@ export class RefundsService {
     return { refundId: _id };
   }
 
-  /** The post-commit half of P6's cancel: send the recorded refund to Stripe. */
-  async issueRecorded(refundId: Types.ObjectId): Promise<void> {
+  /** The post-commit half of booking cancel: send the recorded refund to Stripe. */
+  async issueRecorded(refundId: Types.ObjectId): Promise<RefundStatus> {
     const refund = await this.refunds.findById(refundId);
     if (!refund) throw new AppError('NOT_FOUND', 'No refund with that id.');
     // A retried cancel must not send the same refund twice.
-    if (refund.status !== 'pending') return;
+    if (refund.status !== 'pending') return refund.status;
 
     const payment = await this.payments.findById(refund.paymentId);
     if (!payment) throw new AppError('NOT_FOUND', 'No payment for that refund.');
 
-    const stripeRefund = await this.stripe.refund({
-      paymentIntentId: payment.stripePaymentIntentId,
-      amountMinor: refund.amountMinor,
-      reason: refund.reason,
-    });
-    refund.stripeRefundId = stripeRefund.id;
-    refund.status = refundStatus(stripeRefund);
-    await refund.save();
+    try {
+      const stripeRefund = await this.stripe.refund({
+        paymentIntentId: payment.stripePaymentIntentId,
+        amountMinor: refund.amountMinor,
+        reason: refund.reason,
+      });
+      refund.stripeRefundId = stripeRefund.id;
+      refund.status = refundStatus(stripeRefund);
+      await refund.save();
+    } catch (error) {
+      refund.stripeRefundId = `failed_${refund._id.toString()}`;
+      refund.status = 'failed';
+      await refund.save();
+      await this.notifications
+        .notify(payment.userId, 'refund_issued', {
+          bookingType: refund.bookingType,
+          bookingId: String(refund.bookingId),
+          amountMinor: refund.amountMinor,
+          status: 'failed',
+        })
+        .catch(() => undefined);
+      throw error;
+    }
 
-    await this.notifications.notify(payment.userId, 'refund_issued', {
-      bookingType: refund.bookingType,
-      bookingId: String(refund.bookingId),
-      amountMinor: refund.amountMinor,
-      status: refund.status,
-    });
+    await this.notifications
+      .notify(payment.userId, 'refund_issued', {
+        bookingType: refund.bookingType,
+        bookingId: String(refund.bookingId),
+        amountMinor: refund.amountMinor,
+        status: refund.status,
+      })
+      .catch(() => undefined);
+    return refund.status;
   }
 
   private async issue(input: {
@@ -263,13 +298,42 @@ export class RefundsService {
     // that currency is the platform currency by construction.
     assertPlatformCurrency(payment.currency, this.platformCurrency());
 
-    const refund = await this.stripe.refund({
-      paymentIntentId: payment.stripePaymentIntentId,
-      amountMinor,
-      reason,
-    });
+    let refund: StripeRefundView;
+    let status: RefundStatus;
+    try {
+      refund = await this.stripe.refund({
+        paymentIntentId: payment.stripePaymentIntentId,
+        amountMinor,
+        reason,
+      });
+      status = refundStatus(refund);
+    } catch (error) {
+      const failedId = new Types.ObjectId();
+      await this.refunds.create({
+        _id: failedId,
+        paymentId: payment._id,
+        bookingId: payment.bookingId,
+        bookingType: payment.bookingType,
+        amountMinor,
+        currency: payment.currency,
+        stripeRefundId: `failed_${failedId.toString()}`,
+        status: 'failed',
+        reason,
+        createdAt: new Date(),
+      });
+      if (notify) {
+        await this.notifications
+          .notify(payment.userId, 'refund_issued', {
+            bookingType: payment.bookingType,
+            bookingId: String(payment.bookingId),
+            amountMinor,
+            status: 'failed',
+          })
+          .catch(() => undefined);
+      }
+      throw error;
+    }
 
-    const status = refundStatus(refund);
     const row = await this.refunds.create({
       paymentId: payment._id,
       bookingId: payment.bookingId,
@@ -283,12 +347,14 @@ export class RefundsService {
     });
 
     if (notify) {
-      await this.notifications.notify(payment.userId, 'refund_issued', {
-        bookingType: payment.bookingType,
-        bookingId: String(payment.bookingId),
-        amountMinor,
-        status,
-      });
+      await this.notifications
+        .notify(payment.userId, 'refund_issued', {
+          bookingType: payment.bookingType,
+          bookingId: String(payment.bookingId),
+          amountMinor,
+          status,
+        })
+        .catch(() => undefined);
     }
 
     return { refundId: String(row._id), stripeRefundId: refund.id, amountMinor, status };
@@ -301,7 +367,7 @@ export class RefundsService {
 
 function refundStatus(refund: StripeRefundView): RefundStatus {
   if (refund.status === 'succeeded') return 'refunded';
-  if (refund.status === 'failed') return 'failed';
+  if (refund.status === 'failed' || refund.status === 'canceled') return 'failed';
   return 'pending';
 }
 

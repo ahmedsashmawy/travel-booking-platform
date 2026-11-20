@@ -115,12 +115,18 @@ describe('Auth endpoints (ACC-01, ACC-04, ACC-05, ACC-06, ACC-08, ACC-19)', () =
   it('locks the account for 15 minutes after five failures and skips the password check (ACC-05)', async () => {
     const user = await registerUser(harness);
 
-    for (let attempt = 0; attempt < 5; attempt += 1) {
+    for (let attempt = 0; attempt < 4; attempt += 1) {
       await newAgent(harness)
         .post('/api/auth/login')
         .send({ email: user.email, password: 'WrongPass1' })
         .expect(401);
     }
+
+    const fifth = await newAgent(harness)
+      .post('/api/auth/login')
+      .send({ email: user.email, password: 'WrongPass1' })
+      .expect(403);
+    expect(fifth.body.error).toBe('ACCOUNT_LOCKED');
 
     const locked = await newAgent(harness)
       .post('/api/auth/login')

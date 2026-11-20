@@ -298,7 +298,7 @@ describe('Vertical spec 5 - complete the held booking', () => {
     // cabin, so the snapshot succeeds and the reserve fails inside the transaction.
     const secondFlight = await harness.connection
       .collection<{ cabins: Array<{ _id: Types.ObjectId; cabinClass: string }> }>('flights')
-      .findOne({ _id: seeds.secondOutboundFlightId });
+      .findOne({ _id: seeds.returnFlightId });
     const businessCabinId = secondFlight?.cabins.find(
       (cabin) => cabin.cabinClass === 'business',
     )?._id;
@@ -310,7 +310,7 @@ describe('Vertical spec 5 - complete the held booking', () => {
         segments: [
           outbound(),
           {
-            flightId: String(seeds.secondOutboundFlightId),
+            flightId: String(seeds.returnFlightId),
             cabinId: String(businessCabinId),
           },
         ],

@@ -12,6 +12,7 @@ import {
   Max,
   MaxLength,
   Min,
+  ValidateIf,
   ValidateNested,
 } from 'class-validator';
 import { PageQueryDto } from '../../../common/pagination/pagination';
@@ -59,12 +60,14 @@ export class CreateRoomDto {
  * fixed once created. A price change never touches an existing reservation: bookings
  * keep the price they were made at.
  */
-export class UpdateRoomDto extends PartialType(OmitType(CreateRoomDto, ['roomNumber'] as const)) {
+export class UpdateRoomDto extends PartialType(OmitType(CreateRoomDto, ['roomNumber'] as const), {
+  skipNullProperties: false,
+}) {
   @ApiPropertyOptional({
     example: false,
     description: 'false deactivates the room (out of search); rejected while a Confirmed or unexpired held night exists.',
   })
-  @IsOptional()
+  @ValidateIf((_object, value) => value !== undefined)
   @IsBoolean()
   isActive?: boolean;
 }
@@ -95,7 +98,7 @@ export class UpdateAvailabilityDto {
     type: [DateRangeDto],
     description: 'The complete new list of windows. Must stay non-overlapping and must still cover every Confirmed or unexpired held night.',
   })
-  @IsOptional()
+  @ValidateIf((_object, value) => value !== undefined)
   @IsArray()
   @ArrayMaxSize(100)
   @ValidateNested({ each: true })
@@ -106,7 +109,7 @@ export class UpdateAvailabilityDto {
     type: [BlockedRangeDto],
     description: 'The complete new list of blocked ranges. Rejected if any overlaps a Confirmed or unexpired held night.',
   })
-  @IsOptional()
+  @ValidateIf((_object, value) => value !== undefined)
   @IsArray()
   @ArrayMaxSize(100)
   @ValidateNested({ each: true })

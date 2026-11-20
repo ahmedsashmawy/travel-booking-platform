@@ -1,6 +1,7 @@
 import type { Types } from 'mongoose';
 
 import type { BookingStatus } from '../../common/enums/booking-status';
+import type { RefundStatus } from '../../database/schemas/payment.schema';
 import type { BookedRoom } from '../schemas/hotel-booking.schema';
 
 /** A stored booking as `lean()` returns it. */
@@ -40,6 +41,8 @@ export interface HotelBookingView {
   hotel: { id: string; name?: string; timeZone?: string };
   checkIn: string;
   checkOut: string;
+  checkInTime?: string;
+  checkOutTime?: string;
   nights: number;
   rooms: Array<{
     roomId: string;
@@ -52,19 +55,29 @@ export interface HotelBookingView {
   guests: { adults: number; children: number };
   totalMinor: number;
   holdExpiresAt?: Date;
-  cancellation?: { feeMinor: number; refundPercent: number; refundId?: string; at: Date };
+  cancellation?: {
+    feeMinor: number;
+    refundPercent: number;
+    refundMinor: number;
+    refundId?: string;
+    refundStatus?: RefundStatus;
+    at: Date;
+  };
   completedAt?: Date;
   createdAt: Date;
 }
 
 export function toBookingView(
   booking: StoredBooking,
-  hotel?: { name?: string; timeZone?: string },
+  hotel?: { name?: string; timeZone?: string; checkInTime?: string; checkOutTime?: string },
+  refundStatus?: RefundStatus,
 ): HotelBookingView {
   const guests = booking.rooms.reduce(
     (sum, room) => ({ adults: sum.adults + room.guests.adults, children: sum.children + room.guests.children }),
     { adults: 0, children: 0 },
   );
+  const checkInTime = booking.policySnapshot?.checkInTime ?? hotel?.checkInTime;
+  const checkOutTime = booking.policySnapshot?.checkOutTime ?? hotel?.checkOutTime;
   return {
     id: String(booking._id),
     ...(booking.reference !== undefined && { reference: booking.reference }),
@@ -72,6 +85,8 @@ export function toBookingView(
     hotel: { id: String(booking.hotelId), name: hotel?.name, timeZone: hotel?.timeZone },
     checkIn: booking.checkIn,
     checkOut: booking.checkOut,
+    ...(checkInTime !== undefined && { checkInTime }),
+    ...(checkOutTime !== undefined && { checkOutTime }),
     nights: booking.rooms[0]?.nights ?? 0,
     rooms: booking.rooms.map((room) => ({
       roomId: String(room.roomId),
@@ -89,7 +104,9 @@ export function toBookingView(
       cancellation: {
         feeMinor: booking.cancellation.feeMinor,
         refundPercent: booking.cancellation.refundPercent,
+        refundMinor: Math.max(0, booking.totalMinor - booking.cancellation.feeMinor),
         ...(booking.cancellation.refundId && { refundId: String(booking.cancellation.refundId) }),
+        ...(refundStatus !== undefined && { refundStatus }),
         at: booking.cancellation.at,
       },
     }),

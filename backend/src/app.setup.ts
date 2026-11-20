@@ -7,12 +7,6 @@ import { existsSync, mkdirSync } from 'fs';
 import { resolve } from 'path';
 
 const SEED_IMAGES_DIR = resolve(process.cwd(), 'seed', 'images');
-const UPLOADS_DIR = resolve(process.cwd(), configUploadDir());
-
-/** UPLOAD_DIR is validated by validateEnv; this is only used to resolve the static mount. */
-function configUploadDir(): string {
-  return process.env.UPLOAD_DIR?.trim() || './uploads';
-}
 
 /**
  * Shared HTTP configuration used by both main.ts and the e2e test harness so
@@ -33,18 +27,23 @@ export function configureApp(app: INestApplication): void {
   });
 
   if (existsSync(SEED_IMAGES_DIR)) {
-    app.use('/uploads/seed', express.static(SEED_IMAGES_DIR));
+    app.use(
+      '/uploads/seed',
+      express.static(SEED_IMAGES_DIR, {
+        setHeaders: (res) => res.setHeader('X-Content-Type-Options', 'nosniff'),
+      }),
+    );
   }
-  // Mount the specific seed path first so /uploads/seed/<name> is never shadowed.
-  if (existsSync(UPLOADS_DIR)) {
-    app.use('/uploads', express.static(UPLOADS_DIR));
-  }
-
-  // GEN-08: user uploads land on the machine that runs the demo. Created here so
-  // the static mount exists before the first post image arrives.
+  // GEN-08: user uploads land on the machine that runs the demo. Mounted via
+  // ConfigService after the specific /uploads/seed path so seed images are never shadowed.
   const uploadsDir = resolve(process.cwd(), config.get<string>('UPLOAD_DIR') ?? './uploads');
   mkdirSync(uploadsDir, { recursive: true });
-  app.use('/uploads', express.static(uploadsDir));
+  app.use(
+    '/uploads',
+    express.static(uploadsDir, {
+      setHeaders: (res) => res.setHeader('X-Content-Type-Options', 'nosniff'),
+    }),
+  );
 
   const swaggerConfig = new DocumentBuilder()
     .setTitle('Travel Planning & Booking Platform API')

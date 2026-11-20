@@ -1,15 +1,31 @@
 import { AppError } from '../../common/errors/app-error';
 
-/** Minor units are per currency: JPY has exponent 0, every other supported code 2. */
-export const CURRENCY_EXPONENTS: Readonly<Record<string, number>> = Object.freeze({
-  JPY: 0,
-});
-
+/** Minor-unit exponents per ISO 4217 code (e.g. JPY=0, KWD=3, USD=2). */
+const EXPONENT_CACHE = new Map<string, number>();
 const DEFAULT_EXPONENT = 2;
 const DECIMAL_PATTERN = /^(-?)(\d+)(?:\.(\d+))?$/;
 
 export function exponentOf(code: string): number {
-  return CURRENCY_EXPONENTS[code.toUpperCase()] ?? DEFAULT_EXPONENT;
+  const upper = code.toUpperCase();
+  const cached = EXPONENT_CACHE.get(upper);
+  if (cached !== undefined) return cached;
+
+  let digits = DEFAULT_EXPONENT;
+  if (/^[A-Z]{3}$/.test(upper)) {
+    try {
+      const resolved = new Intl.NumberFormat('en-US', {
+        style: 'currency',
+        currency: upper,
+      }).resolvedOptions().maximumFractionDigits;
+      if (typeof resolved === 'number' && Number.isInteger(resolved)) {
+        digits = resolved;
+      }
+    } catch {
+      digits = DEFAULT_EXPONENT;
+    }
+  }
+  EXPONENT_CACHE.set(upper, digits);
+  return digits;
 }
 
 export function minorFactor(code: string): number {

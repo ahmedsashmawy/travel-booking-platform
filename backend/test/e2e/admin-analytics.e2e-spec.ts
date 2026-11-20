@@ -75,14 +75,14 @@ describe('Admin bookings and analytics (P2: ACC-17, BON-01)', () => {
   it('BON-01 groups bookings and revenue per provider over a period', async () => {
     const res = await admin.get('/api/admin/analytics').expect(200);
     expect(res.body.totals).toMatchObject({
-      bookings: 3,
+      bookings: 2,
       flightBookings: 1,
-      hotelBookings: 2,
+      hotelBookings: 1,
       revenueMinor: 65000,
     });
     expect(res.body.providers).toHaveLength(2);
     expect(res.body.providers.find((p: { providerType: string }) => p.providerType === 'hotel')).toMatchObject({
-      bookings: 2,
+      bookings: 1,
       revenueMinor: 40000,
     });
 

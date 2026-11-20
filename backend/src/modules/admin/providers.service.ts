@@ -86,12 +86,21 @@ export class ProvidersService {
     };
   }
 
-  /** Release every open hold on the provider. Returns the number of expired bookings. */
+  /** Release every open hold on the provider. Returns the expired booking ids and count. */
   async releasePendingHolds(
     providerType: ProviderType,
     providerId: Types.ObjectId,
     session: ClientSession,
   ): Promise<number> {
+    const ids = await this.releasePendingHoldIds(providerType, providerId, session);
+    return ids.length;
+  }
+
+  async releasePendingHoldIds(
+    providerType: ProviderType,
+    providerId: Types.ObjectId,
+    session: ClientSession,
+  ): Promise<Types.ObjectId[]> {
     return providerType === 'airline'
       ? this.releaseFlightHolds(providerId, session)
       : this.releaseHotelHolds(providerId, session);
@@ -100,14 +109,14 @@ export class ProvidersService {
   private async releaseFlightHolds(
     providerId: Types.ObjectId,
     session: ClientSession,
-  ): Promise<number> {
+  ): Promise<Types.ObjectId[]> {
     const flightIds = (
       await this.connection
         .collection('flights')
         .find({ airlineId: providerId }, { projection: { _id: 1 }, session })
         .toArray()
     ).map((row) => row._id as Types.ObjectId);
-    if (flightIds.length === 0) return 0;
+    if (flightIds.length === 0) return [];
 
     const bookings = (await this.connection
       .collection('flight_bookings')
@@ -131,31 +140,27 @@ export class ProvidersService {
           { session },
         );
     }
-    return bookings.length;
+    return bookings.map((booking) => booking._id);
   }
 
   private async releaseHotelHolds(
     providerId: Types.ObjectId,
     session: ClientSession,
-  ): Promise<number> {
+  ): Promise<Types.ObjectId[]> {
     const bookings = await this.connection
       .collection('hotel_bookings')
       .find({ status: 'pending_payment', hotelId: providerId }, { projection: { _id: 1 }, session })
       .toArray();
+    if (bookings.length === 0) return [];
 
-    for (const booking of bookings) {
-      await this.connection
-        .collection('room_nights')
-        .deleteMany({ bookingId: booking._id, state: 'held' }, { session });
-      await this.connection
-        .collection('hotel_bookings')
-        .updateOne(
-          { _id: booking._id, status: 'pending_payment' },
-          { $set: { status: 'expired' } },
-          { session },
-        );
-    }
-    return bookings.length;
+    const ids = bookings.map((booking) => booking._id as Types.ObjectId);
+    await this.connection
+      .collection('room_nights')
+      .deleteMany({ bookingId: { $in: ids }, state: 'held' }, { session });
+    await this.connection
+      .collection('hotel_bookings')
+      .updateMany({ _id: { $in: ids }, status: 'pending_payment' }, { $set: { status: 'expired' } }, { session });
+    return ids;
   }
 
   private collection(providerType: ProviderType) {

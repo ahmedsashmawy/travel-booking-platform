@@ -1,4 +1,4 @@
-import { ApiProperty, ApiPropertyOptional, PartialType } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional, OmitType, PartialType } from '@nestjs/swagger';
 import { Transform, TransformFnParams } from 'class-transformer';
 import {
   ArrayMaxSize,
@@ -8,13 +8,12 @@ import {
   IsNotEmpty,
   IsOptional,
   IsString,
-  Matches,
   MaxLength,
+  ValidateIf,
 } from 'class-validator';
 import { PageQueryDto } from '../../../common/pagination/pagination';
 import {
   MAX_COMMENT_LENGTH,
-  MAX_IMAGES,
   MAX_TAG_LENGTH,
   MAX_TAGS,
   POST_STATUSES,
@@ -53,19 +52,8 @@ export class CreatePostDto {
   @MaxLength(MAX_TAG_LENGTH, { each: true })
   tags?: string[];
 
-  @ApiPropertyOptional({ example: ['/uploads/posts/kyoto.png'], description: `At most ${MAX_IMAGES}.` })
-  @Transform(trimEach)
-  @IsOptional()
-  @IsArray()
-  @ArrayMaxSize(MAX_IMAGES)
-  @Matches(/^(?:https?:\/\/[^\s/]+\/uploads\/[^\s]+|\/uploads\/[^\s]+)$/, {
-    each: true,
-    message: 'each image must be an /uploads path or an http(s) URL under /uploads',
-  })
-  images?: string[];
-
   @ApiPropertyOptional({ example: '66f1c0a1b2c3d4e5f6071830' })
-  @IsOptional()
+  @ValidateIf((_object, value) => value !== undefined)
   @IsMongoId()
   itineraryId?: string;
 
@@ -75,8 +63,16 @@ export class CreatePostDto {
   status?: PostStatus;
 }
 
-/** BLG-04/BLG-08: the author edits the same fields, including status and tags. */
-export class UpdatePostDto extends PartialType(CreatePostDto) {}
+/** BLG-04/BLG-08: the author edits the same fields, including status and tags (or detaches itineraryId with null). */
+export class UpdatePostDto extends PartialType(OmitType(CreatePostDto, ['itineraryId'] as const), {
+  skipNullProperties: false,
+}) {
+  @ApiPropertyOptional({ example: '66f1c0a1b2c3d4e5f6071830', nullable: true })
+  @IsOptional()
+  @ValidateIf((_object, value) => value !== null && value !== undefined)
+  @IsMongoId()
+  itineraryId?: string | null;
+}
 
 export class CreateCommentDto {
   @ApiProperty({ example: 'I would add the Philosopher’s Path at dawn.', maxLength: MAX_COMMENT_LENGTH })

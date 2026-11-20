@@ -11,7 +11,7 @@ import { User, UserDocument } from '../../database/schemas/user.schema';
 import { toUserProfile, UserProfile } from '../users/user-profile';
 import { LoginDto } from './dto/login.dto';
 import { RegisterDto } from './dto/register.dto';
-import { recordFailure, recordSuccess } from './lockout';
+import { LOCKOUT_MS, MAX_FAILED_ATTEMPTS, recordSuccess } from './lockout';
 import { SessionTokens, SessionsService } from './sessions.service';
 
 export interface AuthenticatedResult {
@@ -92,14 +92,6 @@ export class AuthService {
       throw invalidCredentials();
     }
 
-    if (user.lockedUntil && user.lockedUntil.getTime() > now.getTime()) {
-      throw new AppError('ACCOUNT_LOCKED', 'Too many failed sign-in attempts. Try again in 15 minutes.');
-    }
-    if (user.lockedUntil) {
-      await this.users.updateOne({ _id: user._id }, { $unset: { lockedUntil: '' } }).exec();
-      user.lockedUntil = undefined;
-    }
-
     if (user.status === 'suspended') {
       throw new AppError('ACCOUNT_SUSPENDED', 'This account is suspended.');
     }
@@ -107,15 +99,32 @@ export class AuthService {
       throw invalidCredentials();
     }
 
+    if (user.lockedUntil && user.lockedUntil.getTime() > now.getTime()) {
+      throw new AppError('ACCOUNT_LOCKED', 'Too many failed sign-in attempts. Try again in 15 minutes.');
+    }
+    if (user.lockedUntil) {
+      await this.users
+        .updateOne({ _id: user._id }, { $set: { failedLoginAttempts: 0 }, $unset: { lockedUntil: '' } })
+        .exec();
+      user.lockedUntil = undefined;
+      user.failedLoginAttempts = 0;
+    }
+
     const passwordOk = await safeVerify(user.passwordHash, dto.password);
     if (!passwordOk) {
-      const failure = recordFailure(
-        { failedLoginAttempts: user.failedLoginAttempts, lockedUntil: user.lockedUntil ?? null },
-        now,
-      );
-      const update: Record<string, unknown> = { failedLoginAttempts: failure.failedLoginAttempts };
-      if (failure.lockedUntil) update.lockedUntil = failure.lockedUntil;
-      await this.users.updateOne({ _id: user._id }, { $set: update }).exec();
+      const incremented = await this.users
+        .findOneAndUpdate({ _id: user._id }, { $inc: { failedLoginAttempts: 1 } }, { new: true })
+        .exec();
+      if ((incremented?.failedLoginAttempts ?? 0) >= MAX_FAILED_ATTEMPTS) {
+        const lockedUntil = new Date(now.getTime() + LOCKOUT_MS);
+        await this.users
+          .updateOne(
+            { _id: user._id, failedLoginAttempts: { $gte: MAX_FAILED_ATTEMPTS } },
+            { $set: { failedLoginAttempts: 0, lockedUntil } },
+          )
+          .exec();
+        throw new AppError('ACCOUNT_LOCKED', 'Too many failed sign-in attempts. Try again in 15 minutes.');
+      }
       throw invalidCredentials();
     }
 
@@ -191,6 +200,11 @@ export class AuthService {
     const matches = await safeVerify(user.passwordHash, currentPassword);
     if (!matches) {
       throw new AppError('INVALID_CREDENTIALS', 'The current password is incorrect.');
+    }
+    if (newPassword === currentPassword) {
+      throw new AppError('VALIDATION_FAILED', 'Choose a different password.', [
+        { field: 'newPassword', issue: 'must differ from the current password' },
+      ]);
     }
 
     user.passwordHash = await hashPassword(newPassword);

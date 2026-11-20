@@ -7,6 +7,7 @@ import { ExchangeRate } from '../../database/schemas/exchange-rate.schema';
 import { CurrencyService } from '../reference/currency.service';
 
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
+const FAILURE_COOLDOWN_MS = 5 * 60 * 1000;
 const LEASE_MS = 5 * 60 * 1000;
 const CALENDAR_DATE_PREFIX = /^\d{4}-\d{2}-\d{2}/;
 
@@ -37,6 +38,7 @@ export interface Conversion {
 export class FxService {
   private readonly logger = new Logger(FxService.name);
   private inFlightRefresh?: Promise<void>;
+  private lastFailureAt = 0;
 
   constructor(
     @InjectModel('ExchangeRate') private readonly rates: Model<ExchangeRate>,
@@ -93,6 +95,7 @@ export class FxService {
   async refreshIfStale(): Promise<void> {
     const latest = await this.latest();
     if (latest && isFresh(latest)) return;
+    if (Date.now() - this.lastFailureAt < FAILURE_COOLDOWN_MS) return;
 
     if (this.inFlightRefresh) {
       await this.inFlightRefresh;
@@ -114,9 +117,11 @@ export class FxService {
       const codes = await this.currencies.getSupportedCodes();
       const snapshot = await this.fetchRates(codes);
       if (!snapshot) {
+        this.lastFailureAt = Date.now();
         this.logger.warn('FX provider returned no usable rates; keeping the last cache.');
         return;
       }
+      this.lastFailureAt = 0;
 
       // Per PLAN.md section 6: any listed code missing from the upstream answer
       // keeps its last cached rate rather than disappearing from the snapshot.
@@ -133,7 +138,8 @@ export class FxService {
   }
 
   private async latest(): Promise<RatesSnapshot | null> {
-    const doc = await this.rates.findOne().sort({ date: -1, fetchedAt: -1 }).lean().exec();
+    const base = (this.config.get<string>('PLATFORM_CURRENCY') ?? 'USD').toUpperCase();
+    const doc = await this.rates.findOne({ base }).sort({ date: -1, fetchedAt: -1 }).lean().exec();
     if (!doc) return null;
     return {
       date: normaliseDate(doc.date, new Date(doc.fetchedAt)),

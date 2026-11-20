@@ -1,3 +1,4 @@
+import { MAX_STAY_NIGHTS } from './hotel-booking.constants';
 import { HotelFailure } from './hotel-failure';
 import { isCalendarDate } from '../modules/hotels/date-ranges';
 import { expandNights } from './inventory/nights';
@@ -13,5 +14,9 @@ export function assertStayDates(checkIn: string, checkOut: string, today: string
   if (!isCalendarDate(checkOut)) throw HotelFailure.validation('checkOut', 'must be a YYYY-MM-DD calendar date');
   if (checkOut <= checkIn) throw HotelFailure.validation('checkOut', 'must be after checkIn');
   if (checkIn < today) throw HotelFailure.validation('checkIn', 'cannot be in the past');
-  return expandNights(checkIn, checkOut);
+  const nights = expandNights(checkIn, checkOut);
+  if (nights.length > MAX_STAY_NIGHTS) {
+    throw HotelFailure.validation('checkOut', `stay cannot exceed ${MAX_STAY_NIGHTS} nights`);
+  }
+  return nights;
 }

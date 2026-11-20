@@ -15,6 +15,7 @@ import { AuditWriter } from '../audit/audit-writer.service';
 import { SessionsService } from '../auth/sessions.service';
 import { MailService } from '../mail/mail.service';
 import { NotificationWriter } from '../notifications/notification-writer.service';
+import { PaymentsService } from '../payments/payments.service';
 import {
   AccountView,
   AccountsQueryDto,
@@ -61,6 +62,7 @@ export class AdminService {
     private readonly timezone: TimezoneService,
     private readonly mail: MailService,
     private readonly config: ConfigService<Env>,
+    private readonly payments: PaymentsService,
   ) {}
 
   /** ACC-14: paginated, searchable by name or email, filterable by role and status. */
@@ -76,6 +78,7 @@ export class AdminService {
       filter,
       query.page,
       { createdAt: -1 },
+      ACCOUNT_PROJECTION,
     );
     const rows = page.data as unknown as AccountRow[];
     return { data: rows.map(toAccountView), meta: page.meta };
@@ -88,6 +91,11 @@ export class AdminService {
       if (!current) throw new AppError('NOT_FOUND', 'Account not found.');
       if (current.role === 'admin') {
         throw new AppError('FORBIDDEN', 'Administrator accounts cannot be suspended.');
+      }
+      if (current.status === 'deactivated') {
+        throw new AppError('VERSION_CONFLICT', 'A deactivated account cannot be suspended.', [
+          { currentStatus: 'deactivated' },
+        ]);
       }
       if (current.status === 'suspended') return current;
 
@@ -215,11 +223,11 @@ export class AdminService {
     type: 'airline' | 'hotel',
     id: Types.ObjectId,
   ): Promise<ProviderStatusView> {
-    const provider = await this.transactions.run(async (session) => {
+    const { provider, expiredIds } = await this.transactions.run(async (session) => {
       const state = await this.providers.setActive(type, id, false, session);
-      if (!state.changed) return state.provider;
+      if (!state.changed) return { provider: state.provider, expiredIds: [] as Types.ObjectId[] };
 
-      const released = await this.providers.releasePendingHolds(type, id, session);
+      const expiredBookingIds = await this.providers.releasePendingHoldIds(type, id, session);
       const notified = await this.notifyProviderParties(type, id, session);
       await this.audit.record(
         actorId,
@@ -229,15 +237,26 @@ export class AdminService {
         {
           previousStatus: 'active',
           providerName: state.provider.name,
-          releasedHolds: released,
+          releasedHolds: expiredBookingIds.length,
           affectedBookings: notified.bookings,
           affectedUsers: notified.users,
           notifiedModerators: notified.moderators,
         },
         { session },
       );
-      return state.provider;
+      return { provider: state.provider, expiredIds: expiredBookingIds };
     });
+
+    const bookingType = type === 'airline' ? 'flight' : 'hotel';
+    for (const bookingId of expiredIds) {
+      await this.payments.cancelIntentForBooking(bookingType, String(bookingId)).catch((error) =>
+        this.logger.warn(
+          `PaymentIntent cancel failed for ${bookingType} hold ${String(bookingId)}: ${
+            error instanceof Error ? error.message : String(error)
+          }`,
+        ),
+      );
+    }
 
     this.logger.log(`admin ${actorId.toString()} deactivated ${type} ${id.toString()}`);
     return toProviderView(type, provider);
@@ -306,8 +325,7 @@ export class AdminService {
       .find(
         {
           status: 'confirmed',
-          'segments.flightId': { $in: flightIds },
-          'segments.0.departureUtc': { $gt: new Date() },
+          segments: { $elemMatch: { flightId: { $in: flightIds }, departureUtc: { $gt: new Date() } } },
         },
         { projection: { reference: 1, userId: 1 }, session },
       )

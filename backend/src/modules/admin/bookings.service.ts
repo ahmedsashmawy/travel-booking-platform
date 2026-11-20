@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectConnection } from '@nestjs/mongoose';
 import { Connection, PipelineStage, Types } from 'mongoose';
 
+import { buildDateRangeFilter } from '../../common/dates/date-range';
 import { BookingStatus } from '../../common/enums/booking-status';
 import { buildPage, pageQuery } from '../../common/pagination/pagination';
 import { AdminBookingView, AdminBookingsQueryDto, BookingKind } from './dto/admin.dto';
@@ -122,12 +123,8 @@ export class AdminBookingsService {
   private matchStage(query: AdminBookingsQueryDto): Record<string, unknown> {
     const match: Record<string, unknown> = {};
     if (query.status) match.status = query.status;
-    if (query.from || query.to) {
-      match.createdAt = {
-        ...(query.from ? { $gte: new Date(query.from) } : {}),
-        ...(query.to ? { $lte: new Date(query.to) } : {}),
-      };
-    }
+    const createdAt = buildDateRangeFilter(query.from, query.to);
+    if (createdAt) match.createdAt = createdAt;
     return match;
   }
 

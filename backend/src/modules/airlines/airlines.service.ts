@@ -100,11 +100,6 @@ export class AirlinesService {
     }
     if (dto.name !== undefined) airline.name = dto.name;
     if (dto.logoUrl !== undefined) airline.logoUrl = dto.logoUrl;
-    if (dto.isActive !== undefined) airline.isActive = dto.isActive;
-    if (dto.baggagePolicy !== undefined) {
-      airline.baggagePolicy = { ...dto.baggagePolicy };
-      airline.policyVersion += 1;
-    }
 
     try {
       await airline.save();
@@ -180,6 +175,20 @@ export class AirlinesService {
         createdAt: stored.createdAt,
       },
     };
+  }
+
+  /** FLT-01 / GEN-08: removes the current logo so the moderator can upload a replacement. */
+  async removeLogo(id: string, auth: AuthContext): Promise<{ deleted: true }> {
+    const airline = await this.requireAirline(id);
+    await this.assertOwner(airline, auth);
+
+    const existingUrl = airline.logoUrl;
+    if (existingUrl) {
+      await this.media.removeByUrl('airline', airline._id, existingUrl);
+      airline.logoUrl = undefined;
+      await airline.save();
+    }
+    return { deleted: true };
   }
 
   /**

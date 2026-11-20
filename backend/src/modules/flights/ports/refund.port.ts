@@ -23,4 +23,5 @@ export interface RefundInput {
 
 export interface RefundPort {
   issue(input: RefundInput): Promise<{ id: string; stripeRefundId: string }>;
+  cancelPaymentIntent?(bookingId: Types.ObjectId): Promise<void>;
 }

@@ -93,13 +93,31 @@ export class LocalBookingsAdapter implements BookingsPort {
       { session },
     );
     if (result.modifiedCount === 1) {
-      // P4/P6 own the counters: the transition and the inventory move commit together,
-      // so a cabin or room-night that no longer matches aborts the whole webhook.
+      // P4/P6 own the counters: if the hold already lapsed and another booking
+      // reclaimed its inventory during sweep lag, mark this booking expired and
+      // return `{ applied: false, currentStatus: 'expired' }` so the webhook answers
+      // 200 and auto-refunds instead of throwing 409.
       if (to === 'confirmed') {
-        if (type === 'flight') {
-          await this.flightInventory.confirm(bookingId, session);
-        } else {
-          await this.roomInventory.confirm(bookingId, session);
+        try {
+          if (type === 'flight') {
+            await this.flightInventory.confirm(bookingId, session);
+          } else {
+            await this.roomInventory.confirm(bookingId, session);
+          }
+        } catch (error) {
+          const code =
+            typeof error === 'object' && error !== null && 'code' in error
+              ? (error as { code?: unknown }).code
+              : undefined;
+          if (code === 'HOLD_EXPIRED') {
+            await this.collection(type).updateOne(
+              { _id: bookingId, status: 'confirmed' },
+              { $set: { status: 'expired', updatedAt: new Date() }, $unset: { reference: '' } },
+              { session },
+            );
+            return { applied: false, currentStatus: 'expired' };
+          }
+          throw error;
         }
       }
       return { applied: true, currentStatus: to };

@@ -3,8 +3,11 @@ import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   ArrayMinSize,
+  IsArray,
+  IsDefined,
   IsInt,
   IsMongoId,
+  IsObject,
   Min,
   ValidateNested,
 } from 'class-validator';
@@ -53,6 +56,7 @@ export class HoldFlightBookingDto {
     example: [{ flightId: '6708f1a1c2b3d4e5f6071829', cabinId: '6708f1a1c2b3d4e5f607182a' }],
     description: 'One segment is one-way, two are a round trip.',
   })
+  @IsArray()
   @ValidateNested({ each: true })
   @Type(() => HoldSegmentDto)
   @ArrayMinSize(1)
@@ -60,6 +64,8 @@ export class HoldFlightBookingDto {
   segments!: HoldSegmentDto[];
 
   @ApiProperty({ type: PassengerCountsDto })
+  @IsDefined()
+  @IsObject()
   @ValidateNested()
   @Type(() => PassengerCountsDto)
   passengerCounts!: PassengerCountsDto;

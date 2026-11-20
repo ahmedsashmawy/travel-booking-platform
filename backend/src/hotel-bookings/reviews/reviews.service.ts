@@ -208,21 +208,32 @@ export class HotelReviewsService {
     });
   }
 
-  /** HTL-24: public; newest first, hidden reviews excluded, 10 per page. */
-  async listHotelReviews(hotelId: Types.ObjectId | string, page?: number): Promise<HotelReviewsPage> {
+  /** HTL-24 / GEN-10: public; newest first, hidden reviews visible only to author or admin. */
+  async listHotelReviews(
+    hotelId: Types.ObjectId | string,
+    page?: number,
+    auth?: AuthContext,
+  ): Promise<HotelReviewsPage> {
     const id = parseObjectId(hotelId, 'hotelId');
     const hotel = await this.hotels.findById(id).lean<HotelRecord>();
     if (!hotel) throw HotelFailure.notFound('Hotel');
 
     const window = pageQuery({ page });
-    const visible = { hotelId: id, isHidden: false };
-    const total = await this.reviews.countDocuments(visible);
-    const rows = await this.reviews
-      .find(visible)
-      .sort({ createdAt: -1, _id: -1 })
-      .skip(window.skip)
-      .limit(window.limit)
-      .lean<StoredReview[]>();
+    const visible =
+      auth?.role === 'admin'
+        ? { hotelId: id }
+        : auth?.userId && Types.ObjectId.isValid(auth.userId)
+          ? { hotelId: id, $or: [{ isHidden: false }, { userId: new Types.ObjectId(auth.userId) }] }
+          : { hotelId: id, isHidden: false };
+    const [total, rows] = await Promise.all([
+      this.reviews.countDocuments(visible),
+      this.reviews
+        .find(visible)
+        .sort({ createdAt: -1, _id: -1 })
+        .skip(window.skip)
+        .limit(window.limit)
+        .lean<StoredReview[]>(),
+    ]);
 
     const list = buildPage(await this.withAuthors(rows, null), total, window.page);
     return { ...list, meta: { ...list.meta, ratingAvg: hotel.ratingAvg, ratingCount: hotel.ratingCount } };
@@ -248,15 +259,17 @@ export class HotelReviewsService {
     if (!review) throw HotelFailure.notFound('Review');
     await this.access.requireOwnedHotel(String(review.hotelId), auth);
 
-    // Conditional on no reply yet, so two concurrent replies cannot both land.
+    // Conditional on visible and no reply yet, so two concurrent replies cannot both land.
     const updated = await this.reviews
       .findOneAndUpdate(
-        { _id: id, reply: null },
+        { _id: id, isHidden: false, reply: null },
         { $set: { reply: { body: text, moderatorId: parseObjectId(auth.userId, 'moderatorId'), at: now } } },
         { new: true, runValidators: true },
       )
       .lean<StoredReview>();
     if (!updated) {
+      const current = await this.reviews.findOne({ _id: id, isHidden: false }).lean<StoredReview>();
+      if (!current) throw HotelFailure.notFound('Review');
       throw new HotelFailure('DUPLICATE', 'That review already has a reply.', [{ reviewId: String(id) }]);
     }
     return (await this.withAuthors([updated], null))[0];

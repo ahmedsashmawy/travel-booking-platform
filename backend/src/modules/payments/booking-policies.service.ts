@@ -42,11 +42,14 @@ export class BookingPoliciesService {
   ): Promise<BookingPolicyView> {
     const booking = await loadOwnedBooking(this.bookings, userId, type, bookingId);
     const policies = await this.requirePolicies(booking);
+    const acceptedSnapshot =
+      booking.policySnapshot && booking.policyAcceptedAt ? booking.policySnapshot : undefined;
 
     return {
       bookingType: type,
       bookingId: booking.id,
       ...policies,
+      ...acceptedSnapshot,
       policyAccepted: booking.policyAcceptedAt !== undefined,
       ...(booking.policyAcceptedAt ? { policyAcceptedAt: booking.policyAcceptedAt } : {}),
     };
@@ -65,8 +68,18 @@ export class BookingPoliciesService {
         { currentStatus: booking.status },
       ]);
     }
+    if (booking.holdExpiresAt && booking.holdExpiresAt.getTime() <= Date.now()) {
+      throw new AppError('HOLD_EXPIRED', 'The hold for this booking has expired.', [
+        { holdExpiresAt: booking.holdExpiresAt },
+      ]);
+    }
 
     const policies = await this.requirePolicies(booking);
+    if (type === 'hotel' && (!policies.checkInTime || !policies.checkOutTime)) {
+      throw new AppError('VALIDATION_FAILED', 'Hotel check-in and check-out times must be set before booking.', [
+        { field: 'checkInTime', issue: 'check-in and check-out times are required' },
+      ]);
+    }
     if (dto.policyVersion !== policies.policyVersion) {
       throw new AppError('VERSION_CONFLICT', 'The provider policy changed; reload and accept it again.', [
         { currentVersion: policies.policyVersion },

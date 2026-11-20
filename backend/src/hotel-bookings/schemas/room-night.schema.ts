@@ -45,3 +45,5 @@ export const RoomNightSchema = SchemaFactory.createForClass(RoomNightModel);
 RoomNightSchema.index({ roomId: 1, date: 1 }, { unique: true });
 /** Availability reads by hotel and date range. */
 RoomNightSchema.index({ hotelId: 1, date: 1, state: 1 });
+/** Releasing holds or cancelled nights by booking. */
+RoomNightSchema.index({ bookingId: 1 });

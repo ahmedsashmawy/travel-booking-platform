@@ -1,7 +1,7 @@
 import { Body, Controller, Delete, Get, HttpCode, Patch, Res } from '@nestjs/common';
 import { ApiCookieAuth, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Response } from 'express';
-import { AuthContext, CurrentAuth } from '../../common/auth/auth.decorators';
+import { AuthContext, CurrentAuth, Roles } from '../../common/auth/auth.decorators';
 import { clearAuthCookies } from '../auth/cookies';
 import { UpdateMeDto } from './dto/update-me.dto';
 import { USER_PROFILE_EXAMPLE } from './user-profile';
@@ -32,6 +32,7 @@ export class UsersController {
   }
 
   @Delete('me')
+  @Roles('user')
   @HttpCode(200)
   @ApiCookieAuth('access')
   @ApiOperation({ summary: 'Deactivate the caller account and revoke every session (ACC-12)' })

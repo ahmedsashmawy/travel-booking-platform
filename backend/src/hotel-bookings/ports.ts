@@ -1,4 +1,5 @@
 import type { ClientSession, Types } from 'mongoose';
+import type { RefundStatus } from '../database/schemas/payment.schema';
 
 /**
  * What the hotel booking lane needs from P7's payments module, as an interface
@@ -32,4 +33,8 @@ export interface PaymentsPort {
    * booking with no intent yet is a no-op.
    */
   cancelPaymentIntent(bookingId: Types.ObjectId): Promise<void>;
+
+  /** PAY-03: reads refund status (`pending` | `refunded` | `failed`) for booking details. */
+  getRefundStatus?(refundId: Types.ObjectId): Promise<RefundStatus | undefined>;
+  getRefundStatuses?(refundIds: Types.ObjectId[]): Promise<Map<string, RefundStatus>>;
 }

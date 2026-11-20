@@ -65,8 +65,8 @@ export class UsersService {
     if (user.status === 'deactivated') {
       throw new AppError('AUTH_REQUIRED', 'Authentication is required.');
     }
-    if (user.role === 'admin') {
-      throw new AppError('FORBIDDEN', 'Administrator accounts cannot be deactivated.');
+    if (user.role !== 'user') {
+      throw new AppError('FORBIDDEN', 'Only registered user accounts can be deactivated.');
     }
     const now = new Date();
     const today = now.toISOString().slice(0, 10);

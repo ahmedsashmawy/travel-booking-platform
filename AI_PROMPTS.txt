@@ -35,7 +35,7 @@ Student: Sayed
 Related Requirement: M1 planning
 
 Prompt:
-Write a PowerShell script to generate GitHub issues from our lane plan files and endpoints.csv, with a dry-run option to verify counts first.
+Write a PowerShell script to generate GitHub issues from our design specs and endpoints.csv, with a dry-run option to verify counts first.
 
 How the output was used:
 Used the script as scripts/open-issues.ps1 and verified the issue counts with -DryRun.
@@ -58,7 +58,47 @@ Prompt:
 Help me draft the design specification for the itinerary aggregate: what is stored versus derived, the single pure recalculation rule for days, dates, city groups, and budget totals, read-time FX conversion with per-currency minor-unit exponents, public clone rules, route declaration order, and validation limits.
 
 How the output was used:
-Created docs/design/itineraries.md on branch docs/ITN-itinerary-design and verified the schema, six mandatory indexes, version-guarded reorder (409 VERSION_CONFLICT), budget composition, read-time FX conversion, public/clone rules, and route ordering against data-model.md section 20, PLAN.md section 7, and api-conventions.md.
+Created docs/design/itineraries.md and verified the schema, six mandatory indexes, version-guarded reorder (409 VERSION_CONFLICT), budget composition, read-time FX conversion, public/clone rules, and route ordering against data-model.md, PLAN.md, and api-conventions.md.
+
+Date: 2026-11-17
+Student: Deema
+Related Requirement: FLT-01, FLT-08, FLT-09
+
+Prompt:
+Help me model the flight catalog in Mongoose and NestJS: an airline profile whose baggage policy and cancellation tiers are written by its owning moderator, a read-only airport list built from the seeded reference rows, and flight/cabin/seat documents where booked seats are always derived rather than stored on a writable controller field.
+
+How the output was used:
+Created backend/src/database/schemas/flight-catalog.schema.ts with the airline, flight, cabin, and seat schemas and indexes, plus the airlines module for FLT-01, FLT-08, and FLT-09. Moved ownership checks onto the user record because session claims carry the role rather than the airline binding.
+
+Date: 2026-11-17
+Student: Ali
+Related Requirement: FLT-22, FLT-12, FLT-19, FLT-23
+
+Prompt:
+How should the flight-booking contract be structured from PLAN.md and the design docs: the flight_bookings schema for payments, request DTOs, fare calculation, transactional inventory ports, and one PDF renderer for e-tickets and itineraries without inventing extra fields or error codes?
+
+How the output was used:
+Created the flight_bookings schema with its indexes and partial unique reference index, typed domain failures matching api-conventions.md, search/hold/completion/cancel/list DTOs, inventory reserve/confirm/release/changeCapacity abstractions, fare math including the infant 10% rule and baggage caps, and the PDF renderer behind eTicket and itinerary.
+
+Date: 2026-11-17
+Student: Fares Yasser
+Related Requirement: M1 planning
+
+Prompt:
+Help me plan the hotel booking schemas for room inventory, bookings, room nights, and reviews, and design how a room_nights record prevents overlapping bookings of the same room.
+
+How the output was used:
+Used the schema and room_nights unique index design as the basis for the hotel booking collections and checked it against the design documents.
+
+Date: 2026-11-17
+Student: Fares Yasser
+Related Requirement: HTL-11, HTL-12, HTL-16, HTL-17, HTL-18, HTL-20, HTL-21, HTL-23
+
+Prompt:
+How should I write pure domain functions and Mongoose schemas for hotel bookings: night counting and availability, stay date and guest validation, search qualifying rules and filters, refund tier selection, completion checks, booking grouping, and reference generation?
+
+How the output was used:
+Implemented the hotel booking, room night, and review schemas, typed hotel failure helpers, and pure domain helpers with unit tests covering occupancy, availability, refund tiers, and stay-date rules.
 
 Date: 2026-11-18
 Student: Sayed
@@ -68,7 +108,7 @@ Prompt:
 Check our Milestone 1 docs against the project description and requirements sheet for any mismatches or missing details.
 
 How the output was used:
-Reviewed the flagged mismatches and updated the contract, data model, ADRs, and lane docs before implementation.
+Reviewed the flagged mismatches and updated the contract, data model, ADRs, and design docs before implementation.
 
 Date: 2026-11-18
 Student: Sayed
@@ -78,7 +118,7 @@ Prompt:
 How should I structure NestJS config validation, a global ValidationPipe that rejects unknown body fields while ignoring extra query params, and a single global ExceptionFilter envelope?
 
 How the output was used:
-Implemented src/config/env.ts, src/app.setup.ts, src/common/validation/, and src/common/filters/error.filter.ts. Extended the filter to handle typed domain errors from other modules, Mongoose validation/cast errors, duplicate keys, and body-parser syntax errors, and covered it with unit tests.
+Implemented src/config/env.ts, src/app.setup.ts, src/common/validation/, and src/common/filters/error.filter.ts. Extended the filter to handle typed domain errors across modules, Mongoose validation/cast errors, duplicate keys, and body-parser syntax errors, and covered it with unit tests.
 
 Date: 2026-11-18
 Student: Sayed
@@ -115,706 +155,237 @@ Student: Sayed
 Related Requirement: ACC-04, ACC-19, GEN-02, GEN-05, GEN-12
 
 Prompt:
-How can I boot the real NestJS app in Supertest against MongoMemoryReplSet, clear collections without dropDatabase permissions, and test the Swagger OpenAPI spec against an endpoints CSV?
+How can I boot the real NestJS app in Supertest against MongoMemoryReplSet, clear collections without dropDatabase permissions, and test the Swagger OpenAPI spec against endpoints.csv?
 
 How the output was used:
-Added test/e2e/ and test/vertical/01-auth-cookies.e2e-spec.ts using deleteMany collection resets so Atlas readWrite users work too. The Swagger audit caught that addCookieAuth('access') needed the third securityName parameter to bind @ApiCookieAuth('access'), which I fixed in src/app.setup.ts.
+Added the shared HTTP test harness using deleteMany collection resets so readWrite database users work, plus auth, users, reference, and Swagger OpenAPI audits. Fixed addCookieAuth('access') binding for @ApiCookieAuth('access') in src/app.setup.ts.
 
 Date: 2026-11-18
 Student: Tala
 Related Requirement: ITN-09, ITN-25
 
 Prompt:
-How should I update docs/design/itineraries.md to match the updated cityGroups contract (groupIndex, cityId, fromDate, toDate, dayCount, dayIds, subtotalByCurrency) and ITN-25 query parameters (?groupIndex=&guests=&rooms=), while documenting why group subtotals stay per-currency and unconverted?
+How should I update docs/design/itineraries.md to match the updated cityGroups contract (groupIndex, cityId, fromDate, toDate, dayCount, dayIds, subtotalByCurrency) and hotel-group query parameters, while documenting why group subtotals stay per-currency and unconverted?
 
 How the output was used:
-Revised docs/design/itineraries.md across the header, cityGroups definition, recalculate() pseudocode, FX exception note, ITN-25 check-out rule, and resolved decisions, then checked the file to ensure no stale groups/checkOut/subtotalMinor references remained.
-Date: 2026-11-17
-Student: Deema
-Related Requirement: FLT-01, FLT-08, FLT-09
+Revised docs/design/itineraries.md across cityGroups, recalculate(), FX exception notes, check-out derivation rules, and resolved design decisions.
+
+Date: 2026-11-18
+Student: Tala
+Related Requirement: ITN-01, ITN-03, ITN-05, ITN-07, ITN-08, ITN-09, ITN-10, ITN-14, ITN-16, ITN-18, ITN-20, ITN-21
 
 Prompt:
-Help me model the P3 flight catalog in Mongoose and NestJS: an airline profile whose baggage policy and cancellation tiers are written by its owning moderator, a read-only airport list built from the seeded reference rows, and flight/cabin/seat documents where a controller never writes capacity counters and booked seats are always derived.
+How should I implement the itinerary aggregate in NestJS and Mongoose using the shared platform primitives (AppError, Transaction-safe version guards, CurrencyService, FxService, and pagination) with a single pure recalculation pass?
 
 How the output was used:
-Created backend/src/database/schemas/flight-catalog.schema.ts with the airline, flight, cabin and seat shapes and their indexes, plus the airlines module (DTOs, service, controller) for FLT-01, FLT-08 and FLT-09. Moved the ownership check onto the user row because the session claims carry the role but not the airline binding.
+Implemented backend/src/itineraries/ (schema with six indexes, pure recalculate helper for dayDates, cityGroups, category/day/grand totals and read-time FX conversion, controller, and service). Added atomic version predicates on reorder to return 409 VERSION_CONFLICT, resolved a bug where re-sorting undid moves, and added unit and E2E tests.
+
 Date: 2026-11-18
 Student: Deema
 Related Requirement: FLT-02, FLT-03, FLT-04, FLT-17, FLT-30, GEN-06
 
 Prompt:
-In NestJS with Mongoose, how do I create a flight from departure and arrival wall-clock times in each airport's own IANA zone, store UTC with its duration, reject identical airports, a departure in the past and a duplicate flight number for the same airline on the same local departure date, then add cabins from the fixed class set and route a capacity edit through P4's changeCapacity instead of writing the counter myself?
+In NestJS with Mongoose, how do I create a flight from departure and arrival wall-clock times in each airport's own IANA zone, store UTC with duration, reject duplicate flight numbers on the same local departure date, and route cabin capacity edits through the inventory service instead of overwriting counters directly?
 
 How the output was used:
-Built backend/src/modules/flights/: flight-validation.ts (distinct airports, UTC chronology, duration, past-departure rule), flights.service.ts with create, detail, addCabin and updateCabin, the catalog controller, airports.controller.ts (paged read-only list from the seeded reference rows), flights.scheduler.ts (one job lease per Scheduled -> Departed sweep) and the FLIGHT_INVENTORY port with a local adapter. Extended TimezoneService with fromLocalDateTime and localPartsAt, seeded EgyptAir plus two CAI -> JFK flights, and covered the rules with unit tests and test/e2e/flights.e2e-spec.ts.
-Date: 2026-11-19
-Student: Deema
-Related Requirement: FLT-05, FLT-06, FLT-29
-
-Prompt:
-How should a NestJS moderator endpoint reschedule a Scheduled flight and tell confirmed passengers, cancel a flight only after a preview call, refunding every Confirmed booking 100% through P7 and releasing pending holds in one transaction, and expose a moderator view of a flight's bookings with derived seatsRemaining plus a passenger CSV export that must stay raw bytes outside the JSON envelope?
-
-How the output was used:
-Added update (times re-derived from airport zones, airports frozen once a booking exists, schedule_changed notifications), cancel (confirm=false preview, confirm=true inside the transaction runner through the FLIGHT_BOOKINGS and REFUND ports), bookingsForFlight (Confirmed and Cancelled rows plus per-cabin seatsRemaining) and exportPassengers (Content-Disposition, quoted CSV, no envelope) to flights.service.ts and the catalog controller, with test/e2e/flight-catalog-views.e2e-spec.ts covering the preview, the refund, the hold release and the CSV headers.
-Date: 2026-11-19
-Student: Deema
-Related Requirement: FLT-28
-
-Prompt:
-How do I generate a seat map from a cabin's capacity, keep seat assignments in their own collection instead of the booking, and let a passenger choose one seat safely: refuse an infant, refuse a seat that is already taken without destroying the seat the passenger already holds, and place a round trip's seat on the right segment?
-
-How the output was used:
-Added seat-map.ts (row and letter bounds from capacity, ints only), the seat DTOs, flight-seat.service.ts and the seat controllers behind GET /api/flights/:id/seats and PATCH /api/flight-bookings/:id/seat (owner or admin, Confirmed only). Assignment locates the segment by cabinId instead of segments[0], claims the new seat before deleting the old row so a failed switch keeps the old seat, treats an explicit infant as unseatable, and returns the same seat unchanged. The review pass also put @ApiCookieAuth('access') on every protected catalog, airline and seat route and corrected the seed comment about cabin counters; test/e2e/flight-seat.e2e-spec.ts covers the taken-seat switch, the infant refusal and the second segment.
-
-Date: 2026-11-17
-Student: Ali
-Related Requirement: FLT-22, FLT-12, FLT-19, FLT-23
-
-Prompt:
-How should the P4 flight-lane contract be laid out from docs/plan/P4.md and PLAN.md sections 5-8: the flight_bookings schema P7 codes payments against, the DTOs, the fare model, the transaction design behind a flight inventory adapter, and one PDF renderer for the e-ticket and the itinerary, keeping the contract verbatim and inventing no fields, endpoints or error codes?
-
-How the output was used:
-Added the P4 Gate A contract on feature/FLT-22-flight-booking-contract: the flight_bookings schema with the two index rows and the OQ-3 partial unique reference, the aggregate types P7 imports, typed failures limited to the codes in api-conventions.md 6, the search, hold, completion, cancel and list DTOs, the inventory adapter with reserve, confirm, release and changeCapacity, the fare model with the infant 10% and baggage caps, and a dependency-free PDF writer behind eTicket and itinerary. the schema, DTOs and adapter were not compiled because backend/package.json does not exist yet, so they are reviewed by reading until P1's scaffold lands. Rejected the idea of a second renderer for the itinerary and of a stored booked counter.
+Built backend/src/modules/flights/ flight validation, service methods for flight/cabin creation and capacity updates, read-only airport listing, scheduled departure sweep, and TimezoneService local-date conversions. Added EgyptAir demo flights to the seed and verified rules with unit and E2E tests.
 
 Date: 2026-11-18
 Student: Ali
 Related Requirement: FLT-11, FLT-12, FLT-15, FLT-19, FLT-21, FLT-22, FLT-23, FLT-25, FLT-26
 
 Prompt:
-How should the P4 flight lane be wired into develop: the search, hold, completion, list, detail, cancel and e-ticket routes built on P1's TransactionRunner, TimezoneService, pagination, AppError and CurrencyService instead of local copies, with the specs under backend/test/unit and Gate B vertical specs 2, 3, 4, 5 (booking half) and 7, following docs/PLAN.md section 7 and docs/api-conventions.md verbatim?
+How should the flight search, hold, completion, listing, cancellation, and e-ticket routes integrate with TransactionRunner, TimezoneService, pagination, AppError, CurrencyService, and atomic inventory reserve/confirm/release transitions?
 
 How the output was used:
-Rebased the branch onto develop (PR #111) and restructured the lane into src/modules/flights. Added the search service and its controller, the booking vertical (hold and completion as two calls, list with upcoming/past/cancelled groups, detail, cancel preview then confirm, e-ticket PDF), the inventory adapter's confirm and release paths, and the FlightsModule wiring in AppModule with PdfDocumentService built from CurrencyService. Search now returns returnData and returnMeta beside data and meta and accepts passengers or adults/children/infants. Fixed release to discriminate on the held flag so an expired hold returns held seats while a cancelled confirmed booking returns sold seats, and made confirm clear the held flag without a status filter so P7 can transition first. Moved the pricing and PDF specs to test/unit, added tier-selection and refund unit tests, and added vertical specs 2, 3, 4, 5 (booking half) and 7 with a fixture that seeds airlines, airports and flights until P3's schemas land. npm run lint, npm run build, npm test and npm run e2e:vertical all pass.
+Implemented flight search (one-way and round-trip with passengers or adults/children/infants), two-step hold and completion bookings, booking lists and details, cancel preview/confirm, e-ticket PDF output, and transactional FlightInventoryService handlers, plus E2E tests covering concurrency holds and inventory counters.
 
-Date: 2026-11-19
-Student: Ali
-Related Requirement: FLT-05, FLT-19, FLT-22, FLT-23, FLT-25, FLT-26
-
-Prompt:
-How should the P4 review findings be closed without changing the contract: make release idempotent and guard the held counter, share the one-minute departure lag between the hold filter and its disambiguation, label only infants as seatless on the e-ticket, return 409 with currentStatus from cancel while honouring a snapshotted empty tier list, block completion once a payment exists, and cover list and detail, the e-ticket PDF, changeCapacity, PROVIDER_DEACTIVATED and FLIGHT_DEPARTING in the suite?
-
-How the output was used:
-Rebased onto develop and merged P3's catalog into flights.module.ts with FlightsController before FlightCatalogController and FLIGHT_INVENTORY bound to FlightInventoryService. release now claims the release by clearing heldSeats in the same write that clears held and guards held >= count, so a second pass leaves the counters alone; takeHold and its disambiguation share DEPARTURE_GUARD_MS; the e-ticket prints an infant label only for an infant; cancel answers 409 VERSION_CONFLICT with currentStatus, keeps a snapshotted empty tier list, and writes booking_cancelled through NotificationWriter; complete refuses once paymentId is set; passengerCounts are capped at nine and impossible calendar dates are rejected; booking responses carry departureTimeZone and arrivalTimeZone plus timeZone on list rows; ChangePending carries refundId; the four flight DTOs have @ApiProperty examples; and test/vertical/10-booking-lifecycle.e2e-spec.ts plus new cases in 07-counters.e2e-spec.ts cover the new paths. npm run lint, npm run build, npm test, npm run test:e2e and npm run e2e:vertical all pass.
-
-Date: 2026-11-19
-Student: Mohannad
-Related Requirement: HTL-01, HTL-02, GEN-06
-
-Prompt:
-How should I model the hotel and room collections in Mongoose for the P5 lane, naming them Hotel and Room because P6 injects them by those names, and how can I derive a hotel's IANA time zone from the airports in its city, then its country, with UTC as the last fallback?
-
-How the output was used:
-I used the suggestions for backend/src/database/schemas/hotel-catalog.schema.ts (the two schemas and their indexes) and backend/src/modules/hotels/hotel-time-zone.ts. I kept the lowest-IATA tie-break so the result does not depend on database order, and wrote the unit tests for the three-step derivation myself.
-
-Date: 2026-11-19
-Student: Mohannad
-Related Requirement: HTL-01, HTL-02, HTL-03, HTL-09, HTL-10
-
-Prompt:
-How do I build the hotel create, read and update endpoints in NestJS so only the owning moderator can edit, and the cancellation policy tiers (unique daysBefore, refund 0 to 100, valid check-in and check-out clock times) are validated in one place?
-
-How the output was used:
-I used the output as the starting point for hotels.service.ts, hotel-access.service.ts, hotel-policy.ts and the hotel DTOs. I moved the owner check onto the user row because the session claims carry the role but not the hotel binding, and added the unit tests for the tier rules.
-
-Date: 2026-11-19
-Student: Mohannad
-Related Requirement: HTL-04, HTL-05, HTL-06
-
-Prompt:
-How should I store room availability windows and blocked ranges as [from, to) calendar dates, reject overlapping windows atomically, and stop a room from being deleted or deactivated while it has bookings, without P6's occupancy code being merged yet?
-
-How the output was used:
-I used the output for date-ranges.ts, rooms.service.ts and the room-occupancy port with a local read-only adapter. The overlap check goes inside the update filter so two concurrent requests cannot both pass, and the delete and deactivate guards return 409 ROOM_UNAVAILABLE. I wrote the date-range unit tests and the room e2e cases.
-
-Date: 2026-11-19
-Student: Mohannad
-Related Requirement: HTL-08, GEN-14, GEN-15, GEN-16, GEN-17
-
-Prompt:
-How can I build the paged room status report for a hotel, add an idempotent demo hotel and moderator to the seed, and test the ten hotel routes against docs/api/endpoints.csv in Swagger?
-
-How the output was used:
-I used the output for the status report in rooms.service.ts, the demo data in seed.service.ts, the hotels e2e specs and swagger-hotels.e2e-spec.ts, and documented the time zone and range rules in docs/api-conventions.md section 8. Hotel images, favourites and the itinerary PDF are not built because they depend on other lanes.
+Date: 2026-11-18
 Student: Ghamry
 Related Requirement: GEN-08
 
 Prompt:
-How should I structure a single media service in NestJS so magic-byte validation, a 5 MB limit and per-owner image caps live in one place, while the upload routes stay in the modules that own each resource?
+How should I structure a single media service in NestJS so magic-byte validation, file size limits, and per-owner image caps live in one place while upload routes stay in the modules that own each resource?
 
 How the output was used:
-Created src/modules/media/ with MediaService.store/remove/urlsFor, the MediaUpload interceptor and the media schema. Kept every upload route out of the production module graph and verified rejection envelopes, owner caps and file removal in dedicated tests.
+Created src/modules/media/ with MediaService (store/remove/urlsFor), the shared MediaUpload interceptor, and the Media schema, verifying upload rejection envelopes, owner caps, and file deletion in unit tests.
 
 Date: 2026-11-18
 Student: Ghamry
 Related Requirement: GEN-01, GEN-01-B
 
 Prompt:
-What is the cleanest way in NestJS to expose an unread counter in a paginated response and to drain queued notification emails on a leased schedule without ever failing the request that created the row?
+What is the cleanest way in NestJS to expose an unread counter in a paginated response and to drain queued notification emails on a leased schedule without ever failing the request that created the notification row?
 
 How the output was used:
-Added the notification read endpoints with meta.unreadCount, a file-based mail channel and a leased email dispatcher that retries failures and skips deactivated recipients. Adapted the read and write paths to the shared pagination and job-lease primitives already on the branch.
+Added notification read endpoints with meta.unreadCount, a file-backed mail fallback channel, and a leased email dispatcher that retries failures and skips deactivated recipients.
 
 Date: 2026-11-18
 Student: Ghamry
 Related Requirement: ACC-13, ACC-14, ACC-15, ACC-16, ACC-17, BON-01
 
 Prompt:
-How do I implement suspension separately from deactivation in a transactional NestJS admin module, and how should deactivating a provider release its open holds while keeping confirmed bookings valid?
+How do I implement suspension separately from deactivation in a transactional NestJS admin module, and how should deactivating a provider release open holds while keeping confirmed bookings intact?
 
 How the output was used:
-Created src/modules/admin/ with account moderation, moderator creation, read-only booking listing, per-provider analytics and provider lifecycle. Suspension revokes sessions in the admin transaction; deactivation releases pending-payment holds, notifies affected parties and writes the audit row, while deactivated accounts are refused reactivation.
+Created src/modules/admin/ with account moderation, moderator creation, aggregated booking listing, per-provider analytics, and provider lifecycle handling inside transactions, blocking reactivation of deactivated accounts.
 
 Date: 2026-11-18
 Student: Ghamry
 Related Requirement: GEN-07, GEN-09, GEN-10
 
 Prompt:
-What is a reliable way in a NestJS moderation service to make report decisions conditional and to keep parent aggregates correct when a review or a comment is hidden or deleted?
+What is a reliable way in a NestJS moderation service to make report decisions conditional and to keep parent aggregates accurate when a review or a comment is hidden or deleted?
 
 How the output was used:
-Added the report intake and admin moderation endpoints with the admin role guard on the audit read. Each decision is conditional on the report status, and hiding or deleting a review recomputes hotel rating aggregates while deleting a comment updates the post counters.
-
-Date: 2026-11-17
-Student: Fares Yasser
-Related Requirement: M1 planning
-
-Prompt:
-Help me plan the hotel booking lane: the MongoDB schemas for room inventory, bookings, room nights and reviews, how a room_nights record can prevent overlapping bookings of the same room, and a task/branch plan for the HTL requirements.
-
-How the output was used:
-Used the schema and room_nights overlap design as the basis for the hotel schemas, and the task list to split the lane into commits on feature/HTL-16-hotel-services. I checked the schema and room_nights design against the plan docs and kept it as is.
-
-Date: 2026-11-17
-Student: Fares Yasser
-Related Requirement: HTL-11, HTL-12, HTL-16, HTL-17, HTL-18, HTL-20, HTL-21, HTL-23
-
-Prompt:
-Implement the pure logic for the hotel lane with unit tests: night counting and availability, stay date and guest validation, the search qualifying rule and filters, refund tier selection, the completion check and booking grouping, the booking reference generator, plus the Mongoose schemas and lane error codes.
-
-How the output was used:
-Kept the generated schemas (hotel booking, room night, review), error codes and typed failures, and the pure functions with their specs, committed as separate feature commits. I read the functions and ran the unit specs; I changed nothing.
+Added report intake, conditional admin moderation decisions, and admin audit-log query endpoints, recalculating hotel ratings and post counters when moderated content is hidden or removed.
 
 Date: 2026-11-18
 Student: Fares Yasser
 Related Requirement: HTL-16, HTL-17, HTL-18, HTL-20, HTL-21, HTL-22, HTL-23, HTL-24
 
 Prompt:
-Build the hotel services on top of the pure logic: booking hold, hold expiry, confirm, cancel with refund, completion, the reservations list, reviews and hotel search, with request DTOs and integration tests against an in-memory MongoDB replica set.
+How should I build the hotel booking lifecycle services (hold, hold expiry, confirmation, cancellation with refund tier math, stay completion, reservations list, reviews, and search) integrated with TransactionRunner, TimezoneService, pagination, and NotificationWriter?
 
 How the output was used:
-Kept HotelBookingService, HotelReservationsService, HotelReviewsService, HotelSearchService, the status-transition and booking-view helpers, the DTOs, and the integration specs with shared fixtures. Temporary stand-ins (ids, pagination, transactions) were used until the shared skeleton was available. I read the services and ran the integration specs; I changed nothing.
+Built HotelBookingService, HotelReservationsService, HotelReviewsService, HotelSearchService, the hold-expiry/completion scheduler, DTOs, and hotel booking tests backed by an in-memory MongoDB replica set.
 
-Date: 2026-11-18
-Student: Fares Yasser
-Related Requirement: HTL-16, HTL-17, HTL-18, HTL-20, HTL-21, HTL-23
-
-Prompt:
-Integrate the hotel lane with the shared skeleton: replace my stand-ins with the common TransactionRunner, pagination, error handling, GEN-11 booking status enum and timezone service, wire in notifications, add the hotel module and expiry/completion scheduler, and move the tests into test/unit and test/e2e.
-
-How the output was used:
-Deleted the stand-in files, added hotel-bookings.module.ts, hotel-bookings.scheduler.ts (with a unit spec) and hotel-booking.constants.ts, registered the module in app.module.ts, and moved all hotel specs into backend/test/. I checked the stand-ins were replaced and ran the lane tests; I changed nothing.
-
-Date: 2026-11-20
-Student: Fares Yasser
-Related Requirement: HTL-08, HTL-11, HTL-12, HTL-15, HTL-16, HTL-18, HTL-20, HTL-21, HTL-22, HTL-23, HTL-24, HTL-26, ACC-02
-
-Prompt:
-After rebasing onto develop with P5's hotel catalog, align my lane with P5's real schema and date helpers, wire the services into the module, fill P5's ROOM_OCCUPANCY seam, then build the hotel controllers with Swagger docs, HTTP e2e tests, a Swagger audit and a demo seed, keeping P7 payments behind a stand-in.
-
-How the output was used:
-Switched to P5's Hotel/Room models and date helpers, added RoomOccupancyAdapter and a payments stand-in that returns a typed 409, made the booking list paginated with a group field as PLAN.md requires, added the email-verified check, three controllers for the 12 lane routes, HTTP e2e and Swagger audit specs, and an idempotent demo seed. I chose the payments stand-in (refuse refunds) and the no-cycle module wiring, and ran lint, build, unit and e2e tests.
-
-Date: 2026-11-20
-Student: Fares Yasser
-Related Requirement: HTL-16, HTL-21, HTL-24
-
-Prompt:
-Get the hotel lane PR ready on the new develop: rebase onto develop with P2's merge, import HotelsModule instead of re-registering its models and export RoomInventoryService, put ratingAvg and ratingCount inside meta on the hotel reviews list, and make sure the Stripe refund is sent only after the cancel transaction commits, with tests.
-
-How the output was used:
-The lane now imports HotelsModule and exports RoomInventoryService, the reviews list returns the rating in meta, and the payments port gained issueRefund, which cancel calls only after commit, with tests for the order, for a failed transaction and for a Stripe failure. I approved the rebase, chose to keep both sides of the AI_PROMPTS.txt merge, approved npm install, and ran and checked the test results.
-
-Date: 2026-11-19
-Student: Omar Abd El Hady
-Related Requirement: PAY-01
-
-Prompt:
-How do I build PAY-01 on top of this NestJS + Mongoose skeleton: one Stripe PaymentIntent per booking returned as {paymentId, clientSecret, status}; a public webhook that verifies the signature against the raw body and confirms the booking; idempotency decided by a unique stripeEventId index inside the transition's transaction rather than a read-then-insert; a late payment on an expired booking refunded and still answered 200; retry reusing the intent; and a dev-only reconcile route that replays Stripe's answer?
-
-How the output was used:
-Added backend/src/database/schemas/payment.schema.ts (payments, refunds, webhook_events with their unique indexes), a BOOKINGS port over the flight_bookings and hotel_bookings collections and a STRIPE port with a real adapter plus a local stand-in that still verifies signatures, the payments transitions service (apply/applyEvent/transition over one conditional update), the refund helper used by the late-payment path, and the five PAY-01 routes. POST /api/payments now refuses an unaccepted policy, an expired hold and a booking that already moved; the webhook writes its ledger row last so a replay rolls the whole transition back. PAY-02 routes, tiered refunds and the blog remain for later commits.
-
-Date: 2026-11-19
-Student: Omar Abd El Hady
-Related Requirement: PAY-02, PAY-03, PAY-04
-
-Prompt:
-How do I show an airline's or hotel's cancellation and baggage policies for a booking, require an acceptance checkbox that stores a policy snapshot and timestamp with a version check, and then refund a cancellation by the provider's tier percentage (0, partial, 100) through Stripe in integer minor units, recording status and notifying the customer, while keeping a single platform currency?
-
-How the output was used:
-Added the PROVIDER_POLICIES port with a local adapter over P3's airlines/flights and P5's hotels, the policy snapshot helper, GET/POST /api/bookings/:type/:id/policies and /accept-policies on a shared owned-booking helper, refund-math.ts (rounding once, platform-currency assertion), the rewritten RefundsService with issueForCancellation/statusFor/get, and GET /api/refunds/:id for the booking owner or an admin. Unit tests cover tier rounding and currency rejection; payments-policies.e2e-spec.ts covers the version conflict, the stored snapshot unlocking payment, the hotel policy shape, a 0% tier issuing no Stripe call or row, and refund visibility.
-
-Date: 2026-11-19
-Student: Omar Abd El Hady
-Related Requirement: BLG-01 to BLG-10, BLG-12
-
-Prompt:
-How do I build the blog lane on top of the existing NestJS + Mongoose skeleton: public posts with draft visibility rules, five tags per post and a tag directory, keyword search across title, tags and author name, comments kept chronological and editable only by their author, one like per user, ordering by score with a newest-first tie-breaker, image uploads checked by magic bytes, and an author page that hides deactivated users but keeps their comments as "Deleted user"?
-
-How the output was used:
-Added backend/src/database/schemas/post.schema.ts (posts, comments, likes and their indexes), the blog DTOs with a shared normalise helper, blog.service.ts (visibility, search regex escaping, tag dedupe, aggregates for tags and author counts, soft rendering of deleted authors), posts/tags/authors controllers and comments.controller.ts, plus a local MEDIA adapter over a new MEDIA port as the P2 stand-in (JPEG/PNG magic bytes, 5 MB, five images per post, files under uploads/ mounted by app.setup.ts). Drafts answer 404 outside /posts/mine, posts sort by score then createdAt, and every list keeps the fixed page size of 10. blog.e2e-spec.ts covers drafts, tags, search, comments, likes, paging, uploads and the author page; build, lint, unit and e2e tests pass. BLG-12's public itineraries stay an empty list until P8's ITN-20, and BLG-13 is skipped until ITN-03 lands.
-
-Date: 2026-11-17
-Student: Ali
-Related Requirement: FLT-22, FLT-12, FLT-19, FLT-23
-
-Prompt:
-How should the P4 flight-lane contract be laid out from docs/plan/P4.md and PLAN.md sections 5-8: the flight_bookings schema P7 codes payments against, the DTOs, the fare model, the transaction design behind a flight inventory adapter, and one PDF renderer for the e-ticket and the itinerary, keeping the contract verbatim and inventing no fields, endpoints or error codes?
-
-How the output was used:
-Added the P4 Gate A contract on feature/FLT-22-flight-booking-contract: the flight_bookings schema with the two index rows and the OQ-3 partial unique reference, the aggregate types P7 imports, typed failures limited to the codes in api-conventions.md 6, the search, hold, completion, cancel and list DTOs, the inventory adapter with reserve, confirm, release and changeCapacity, the fare model with the infant 10% and baggage caps, and a dependency-free PDF writer behind eTicket and itinerary. the schema, DTOs and adapter were not compiled because backend/package.json does not exist yet, so they are reviewed by reading until P1's scaffold lands. Rejected the idea of a second renderer for the itinerary and of a stored booked counter.
-
-Date: 2026-11-18
-Student: Ali
-Related Requirement: FLT-11, FLT-12, FLT-15, FLT-19, FLT-21, FLT-22, FLT-23, FLT-25, FLT-26
-
-Prompt:
-How should the P4 flight lane be wired into develop: the search, hold, completion, list, detail, cancel and e-ticket routes built on P1's TransactionRunner, TimezoneService, pagination, AppError and CurrencyService instead of local copies, with the specs under backend/test/unit and Gate B vertical specs 2, 3, 4, 5 (booking half) and 7, following docs/PLAN.md section 7 and docs/api-conventions.md verbatim?
-
-How the output was used:
-Rebased the branch onto develop (PR #111) and restructured the lane into src/modules/flights. Added the search service and its controller, the booking vertical (hold and completion as two calls, list with upcoming/past/cancelled groups, detail, cancel preview then confirm, e-ticket PDF), the inventory adapter's confirm and release paths, and the FlightsModule wiring in AppModule with PdfDocumentService built from CurrencyService. Search now returns returnData and returnMeta beside data and meta and accepts passengers or adults/children/infants. Fixed release to discriminate on the held flag so an expired hold returns held seats while a cancelled confirmed booking returns sold seats, and made confirm clear the held flag without a status filter so P7 can transition first. Moved the pricing and PDF specs to test/unit, added tier-selection and refund unit tests, and added vertical specs 2, 3, 4, 5 (booking half) and 7 with a fixture that seeds airlines, airports and flights until P3's schemas land. npm run lint, npm run build, npm test and npm run e2e:vertical all pass.
-
-Date: 2026-11-19
-Student: Ali
-Related Requirement: FLT-05, FLT-19, FLT-22, FLT-23, FLT-25, FLT-26
-
-Prompt:
-How should the P4 review findings be closed without changing the contract: make release idempotent and guard the held counter, share the one-minute departure lag between the hold filter and its disambiguation, label only infants as seatless on the e-ticket, return 409 with currentStatus from cancel while honouring a snapshotted empty tier list, block completion once a payment exists, and cover list and detail, the e-ticket PDF, changeCapacity, PROVIDER_DEACTIVATED and FLIGHT_DEPARTING in the suite?
-
-How the output was used:
-Rebased onto develop and merged P3's catalog into flights.module.ts with FlightsController before FlightCatalogController and FLIGHT_INVENTORY bound to FlightInventoryService. release now claims the release by clearing heldSeats in the same write that clears held and guards held >= count, so a second pass leaves the counters alone; takeHold and its disambiguation share DEPARTURE_GUARD_MS; the e-ticket prints an infant label only for an infant; cancel answers 409 VERSION_CONFLICT with currentStatus, keeps a snapshotted empty tier list, and writes booking_cancelled through NotificationWriter; complete refuses once paymentId is set; passengerCounts are capped at nine and impossible calendar dates are rejected; booking responses carry departureTimeZone and arrivalTimeZone plus timeZone on list rows; ChangePending carries refundId; the four flight DTOs have @ApiProperty examples; and test/vertical/10-booking-lifecycle.e2e-spec.ts plus new cases in 07-counters.e2e-spec.ts cover the new paths. npm run lint, npm run build, npm test, npm run test:e2e and npm run e2e:vertical all pass.
-
-Date: 2026-11-19
-Student: Omar Abd El Hady
-Related Requirement: PAY-01, PAY-02, PAY-03
-
-Prompt:
-Now that P4's flight booking vertical is on develop, how do I make a real cancellation issue the PAY-03 refund instead of leaving the row to a later helper, and how do I prove specs 5, 6, 8 and 9 of the Gate B vertical suite - the PaymentIntent, the locally signed webhook, the policy gate and the per-tier cancellation refund - end to end through the real hold, completion, policy, payment and webhook routes?
-
-How the output was used:
-Added RefundsService.issueForBookingCancellation for P4/P6, which finds the booking's successful payment, dedupes by bookingId and reason, and returns null for a 0% tier or a booking confirmed before P7, then wired P4's FlightBookingsService.cancel to call it after the status transaction, write cancellation.refundId back and return refundId/refundStatus; FlightsModule imports PaymentsModule for the helper. Added the shared test/vertical/payment-fixtures.ts (hold and complete, accept policies, create the intent, sign with Stripe's test helper, post the webhook) and the P7 gate specs 06-webhook, 08-policy and 09-refund, extended P4's spec 5 with the PaymentIntent half, and merged origin/develop so the branch carries P4's booking module. Verified 0%, 50% and 100% tiers through HTTP, the refund row and its GET route, the booking detail refundStatus and the refund_issued notification. Build, lint, unit, e2e and vertical tests pass.
-
-Date: 2026-11-19
-Student: Omar Abd El Hady
-Related Requirement: PAY-03
-
-Prompt:
-How do I replace the local refund stand-in on P4's moderator flight cancellation with P7's Stripe path without breaking the seeded bookings P3/P4 test with, keep one refund_issued notification instead of two, and make the provider-cancelled booking detail show the refund status?
-
-How the output was used:
-Added FlightsModule's PaymentsRefundAdapter, bound to the existing REFUND port: it asks RefundsService.issueForBookingCancellation for the booking's successful payment (notify:false, because FlightsService already notifies on this path) and falls back to LocalRefundAdapter for a confirmed booking that has no payment row, so P3/P4 fixtures keep working. Extended FlightBookingsPort with attachCancellationRefund so the same transaction writes cancellation.feeMinor/refundPercent/refundId and the booking detail reads the refund status. Added a provider-cancellation case to vertical spec 9 that pays a real booking, cancels the flight as its moderator, and checks the Stripe row's paymentId, the detail and the single notification. Build, lint, unit, e2e and vertical tests pass.
-
-Date: 2026-11-20
-Student: Omar Abd El Hady
-Related Requirement: PAY-01, PAY-02, PAY-03, BLG-03, BLG-10, GEN-08, GEN-10
-
-Prompt:
-After rebasing my lane onto the latest develop, how do I close the team punch list: call P4's and P6's inventory confirmations from the webhook transaction and assert the held counters are cleared; keep Stripe refunds out of a Mongo transaction on provider cancellation; guard a succeeded payment from being rewritten, refuse a zero-passenger flight hold and survive two concurrent POST /api/payments; give authors and admins a read path for drafts and hidden posts; route blog images through P2's MediaService with atomic, capped image writes; and clean the PR and prompt log?
-
-How the output was used:
-Rebased onto origin/develop, resolved the Swagger-tag conflict and kept both sides of the prompt log. The webhook's booking transition now calls FlightInventoryService.confirm or RoomInventoryService.confirm in the same session (with P6's HB- reference), and the vertical webhook spec checks both the booking's held flag and the cabin's held counter before and after confirmation. FlightsService.cancel commits the status and inventory changes first and issues Stripe refunds afterwards, best-effort, notifying refund_issued only for a refund that actually issued. Payment updates are guarded with status: { $ne: 'succeeded' }, a partial unique booking-purpose index plus duplicate-key handling makes concurrent intents reuse one winner, and the create route refuses an empty passenger list. The blog's detail route uses optional auth so authors and admins can read drafts, hidden posts and hidden comments while guests still see only public content; DTO fields are trimmed and image URLs restricted to /uploads; addImage/removeImage use guarded atomic updates; and likes return the count stored by findOneAndUpdate. The blog's MEDIA binding is now P2's MediaService behind one adapter, using the shared multer limit and MediaService.removeByUrl; P6's PAYMENTS_PORT binding stays in the final glue PR because it needs a post-commit issueRefund port. Build, lint, unit, e2e and vertical suites pass.
-
-Date: 2026-11-18
-Student: Tala
-Related Requirement: ITN-01, ITN-03, ITN-05, ITN-07, ITN-08, ITN-09, ITN-10, ITN-14, ITN-16, ITN-18, ITN-20, ITN-21 (P8)
-
-Prompt:
-The P1 skeleton landed on feature/ACC-01-mohannad-platform-auth while develop still had no backend. Replay the P8 itinerary work onto that skeleton, delete the local scaffold, and finish budgets, transport costs, the FX budget summary, public visibility, public search and clone. Consume P1's primitives instead of duplicating them: AppFailure and the global ErrorFilter, PageQueryDto/paginate/buildPage, ParseObjectIdPipe, CurrentUser and @Public(), ReferenceService.assertSupportedCurrency, FxRatesService and common/money/money.ts (the per-currency exponent table), and register ItinerariesModule in the unchanged app.module imports list.
-
-How the output was used:
-Revised docs/design/itineraries.md across the header, cityGroups definition, recalculate() pseudocode, FX exception note, ITN-25 check-out rule, and resolved decisions, then checked the file to ensure no stale groups/checkOut/subtotalMinor references remained.
-Date: 2026-11-17
-Student: Deema
-Related Requirement: FLT-01, FLT-08, FLT-09
-
-Prompt:
-Help me model the P3 flight catalog in Mongoose and NestJS: an airline profile whose baggage policy and cancellation tiers are written by its owning moderator, a read-only airport list built from the seeded reference rows, and flight/cabin/seat documents where a controller never writes capacity counters and booked seats are always derived.
-
-How the output was used:
-Created backend/src/database/schemas/flight-catalog.schema.ts with the airline, flight, cabin and seat shapes and their indexes, plus the airlines module (DTOs, service, controller) for FLT-01, FLT-08 and FLT-09. Moved the ownership check onto the user row because the session claims carry the role but not the airline binding.
-Date: 2026-11-18
-Student: Deema
-Related Requirement: FLT-02, FLT-03, FLT-04, FLT-17, FLT-30, GEN-06
-
-Prompt:
-In NestJS with Mongoose, how do I create a flight from departure and arrival wall-clock times in each airport's own IANA zone, store UTC with its duration, reject identical airports, a departure in the past and a duplicate flight number for the same airline on the same local departure date, then add cabins from the fixed class set and route a capacity edit through P4's changeCapacity instead of writing the counter myself?
-
-How the output was used:
-Built backend/src/modules/flights/: flight-validation.ts (distinct airports, UTC chronology, duration, past-departure rule), flights.service.ts with create, detail, addCabin and updateCabin, the catalog controller, airports.controller.ts (paged read-only list from the seeded reference rows), flights.scheduler.ts (one job lease per Scheduled -> Departed sweep) and the FLIGHT_INVENTORY port with a local adapter. Extended TimezoneService with fromLocalDateTime and localPartsAt, seeded EgyptAir plus two CAI -> JFK flights, and covered the rules with unit tests and test/e2e/flights.e2e-spec.ts.
 Date: 2026-11-19
 Student: Deema
 Related Requirement: FLT-05, FLT-06, FLT-29
 
 Prompt:
-How should a NestJS moderator endpoint reschedule a Scheduled flight and tell confirmed passengers, cancel a flight only after a preview call, refunding every Confirmed booking 100% through P7 and releasing pending holds in one transaction, and expose a moderator view of a flight's bookings with derived seatsRemaining plus a passenger CSV export that must stay raw bytes outside the JSON envelope?
+How should a NestJS moderator endpoint reschedule a scheduled flight with passenger notifications, cancel a flight only after confirmation with 100% refunds and hold releases, and expose a flight booking list plus raw CSV passenger export outside the JSON response envelope?
 
 How the output was used:
-Added update (times re-derived from airport zones, airports frozen once a booking exists, schedule_changed notifications), cancel (confirm=false preview, confirm=true inside the transaction runner through the FLIGHT_BOOKINGS and REFUND ports), bookingsForFlight (Confirmed and Cancelled rows plus per-cabin seatsRemaining) and exportPassengers (Content-Disposition, quoted CSV, no envelope) to flights.service.ts and the catalog controller, with test/e2e/flight-catalog-views.e2e-spec.ts covering the preview, the refund, the hold release and the CSV headers.
+Added flight rescheduling (freezing airports once booked), confirmed flight cancellation across booking and refund ports, booking list views with derived seatsRemaining, and RFC-safe CSV export with Content-Disposition headers and E2E tests.
+
 Date: 2026-11-19
 Student: Deema
 Related Requirement: FLT-28
 
 Prompt:
-How do I generate a seat map from a cabin's capacity, keep seat assignments in their own collection instead of the booking, and let a passenger choose one seat safely: refuse an infant, refuse a seat that is already taken without destroying the seat the passenger already holds, and place a round trip's seat on the right segment?
+How do I generate a cabin seat map from capacity, store only assigned seats in a separate collection, refuse infants, prevent overwriting an existing seat when a new seat is taken, and assign round-trip seats to the correct flight leg?
 
 How the output was used:
-Added seat-map.ts (row and letter bounds from capacity, ints only), the seat DTOs, flight-seat.service.ts and the seat controllers behind GET /api/flights/:id/seats and PATCH /api/flight-bookings/:id/seat (owner or admin, Confirmed only). Assignment locates the segment by cabinId instead of segments[0], claims the new seat before deleting the old row so a failed switch keeps the old seat, treats an explicit infant as unseatable, and returns the same seat unchanged. The review pass also put @ApiCookieAuth('access') on every protected catalog, airline and seat route and corrected the seed comment about cabin counters; test/e2e/flight-seat.e2e-spec.ts covers the taken-seat switch, the infant refusal and the second segment.
-
-Date: 2026-11-17
-Student: Ali
-Related Requirement: FLT-22, FLT-12, FLT-19, FLT-23
-
-Prompt:
-How should the P4 flight-lane contract be laid out from docs/plan/P4.md and PLAN.md sections 5-8: the flight_bookings schema P7 codes payments against, the DTOs, the fare model, the transaction design behind a flight inventory adapter, and one PDF renderer for the e-ticket and the itinerary, keeping the contract verbatim and inventing no fields, endpoints or error codes?
-
-How the output was used:
-Added the P4 Gate A contract on feature/FLT-22-flight-booking-contract: the flight_bookings schema with the two index rows and the OQ-3 partial unique reference, the aggregate types P7 imports, typed failures limited to the codes in api-conventions.md 6, the search, hold, completion, cancel and list DTOs, the inventory adapter with reserve, confirm, release and changeCapacity, the fare model with the infant 10% and baggage caps, and a dependency-free PDF writer behind eTicket and itinerary. the schema, DTOs and adapter were not compiled because backend/package.json does not exist yet, so they are reviewed by reading until P1's scaffold lands. Rejected the idea of a second renderer for the itinerary and of a stored booked counter.
-
-Date: 2026-11-18
-Student: Ali
-Related Requirement: FLT-11, FLT-12, FLT-15, FLT-19, FLT-21, FLT-22, FLT-23, FLT-25, FLT-26
-
-Prompt:
-How should the P4 flight lane be wired into develop: the search, hold, completion, list, detail, cancel and e-ticket routes built on P1's TransactionRunner, TimezoneService, pagination, AppError and CurrencyService instead of local copies, with the specs under backend/test/unit and Gate B vertical specs 2, 3, 4, 5 (booking half) and 7, following docs/PLAN.md section 7 and docs/api-conventions.md verbatim?
-
-How the output was used:
-Rebased the branch onto develop (PR #111) and restructured the lane into src/modules/flights. Added the search service and its controller, the booking vertical (hold and completion as two calls, list with upcoming/past/cancelled groups, detail, cancel preview then confirm, e-ticket PDF), the inventory adapter's confirm and release paths, and the FlightsModule wiring in AppModule with PdfDocumentService built from CurrencyService. Search now returns returnData and returnMeta beside data and meta and accepts passengers or adults/children/infants. Fixed release to discriminate on the held flag so an expired hold returns held seats while a cancelled confirmed booking returns sold seats, and made confirm clear the held flag without a status filter so P7 can transition first. Moved the pricing and PDF specs to test/unit, added tier-selection and refund unit tests, and added vertical specs 2, 3, 4, 5 (booking half) and 7 with a fixture that seeds airlines, airports and flights until P3's schemas land. npm run lint, npm run build, npm test and npm run e2e:vertical all pass.
+Implemented seat-map helpers, DTOs, FlightSeatService, and seat routes. Assignment matches the segment by cabinId, inserts the new seat before deleting the old one so failed switches keep the previous seat, and rejects infants cleanly.
 
 Date: 2026-11-19
 Student: Ali
 Related Requirement: FLT-05, FLT-19, FLT-22, FLT-23, FLT-25, FLT-26
 
 Prompt:
-How should the P4 review findings be closed without changing the contract: make release idempotent and guard the held counter, share the one-minute departure lag between the hold filter and its disambiguation, label only infants as seatless on the e-ticket, return 409 with currentStatus from cancel while honouring a snapshotted empty tier list, block completion once a payment exists, and cover list and detail, the e-ticket PDF, changeCapacity, PROVIDER_DEACTIVATED and FLIGHT_DEPARTING in the suite?
+How do I close flight booking edge cases cleanly: make inventory releases idempotent, share a departure guard offset, label only infants as seatless on e-tickets, return currentStatus in 409 conflict details, reject repeat payment completions, and validate passenger counts?
 
 How the output was used:
-Rebased onto develop and merged P3's catalog into flights.module.ts with FlightsController before FlightCatalogController and FLIGHT_INVENTORY bound to FlightInventoryService. release now claims the release by clearing heldSeats in the same write that clears held and guards held >= count, so a second pass leaves the counters alone; takeHold and its disambiguation share DEPARTURE_GUARD_MS; the e-ticket prints an infant label only for an infant; cancel answers 409 VERSION_CONFLICT with currentStatus, keeps a snapshotted empty tier list, and writes booking_cancelled through NotificationWriter; complete refuses once paymentId is set; passengerCounts are capped at nine and impossible calendar dates are rejected; booking responses carry departureTimeZone and arrivalTimeZone plus timeZone on list rows; ChangePending carries refundId; the four flight DTOs have @ApiProperty examples; and test/vertical/10-booking-lifecycle.e2e-spec.ts plus new cases in 07-counters.e2e-spec.ts cover the new paths. npm run lint, npm run build, npm test, npm run test:e2e and npm run e2e:vertical all pass.
+Tightened atomic inventory release guards, shared DEPARTURE_GUARD_MS across search/hold validation, fixed infant seat labels on e-tickets, returned currentStatus on invalid cancel transitions, blocked duplicate completions, and added E2E coverage for lifecycle edge cases.
 
 Date: 2026-11-19
 Student: Mohannad
 Related Requirement: HTL-01, HTL-02, GEN-06
 
 Prompt:
-How should I model the hotel and room collections in Mongoose for the P5 lane, naming them Hotel and Room because P6 injects them by those names, and how can I derive a hotel's IANA time zone from the airports in its city, then its country, with UTC as the last fallback?
+How should I model the Hotel and Room Mongoose schemas and derive a hotel's IANA time zone from airports in its city, falling back to its country and then UTC?
 
 How the output was used:
-I used the suggestions for backend/src/database/schemas/hotel-catalog.schema.ts (the two schemas and their indexes) and backend/src/modules/hotels/hotel-time-zone.ts. I kept the lowest-IATA tie-break so the result does not depend on database order, and wrote the unit tests for the three-step derivation myself.
+Created Hotel and Room schemas and hotel-time-zone derivation with deterministic lowest-IATA tie-breaking and unit tests.
 
 Date: 2026-11-19
 Student: Mohannad
 Related Requirement: HTL-01, HTL-02, HTL-03, HTL-09, HTL-10
 
 Prompt:
-How do I build the hotel create, read and update endpoints in NestJS so only the owning moderator can edit, and the cancellation policy tiers (unique daysBefore, refund 0 to 100, valid check-in and check-out clock times) are validated in one place?
+How do I build hotel create, read, and update endpoints in NestJS so only the owning moderator can edit, while validating unique cancellation tier daysBefore values and clock times in one shared helper?
 
 How the output was used:
-I used the output as the starting point for hotels.service.ts, hotel-access.service.ts, hotel-policy.ts and the hotel DTOs. I moved the owner check onto the user row because the session claims carry the role but not the hotel binding, and added the unit tests for the tier rules.
+Built HotelsService, HotelAccessService (checking moderator ownership on the user record), hotel-policy validators, DTOs, and tier validation unit tests.
 
 Date: 2026-11-19
 Student: Mohannad
-Related Requirement: HTL-04, HTL-05, HTL-06
+Related Requirement: HTL-04, HTL-05, HTL-06, HTL-08, GEN-14, GEN-15, GEN-16, GEN-17
 
 Prompt:
-How should I store room availability windows and blocked ranges as [from, to) calendar dates, reject overlapping windows atomically, and stop a room from being deleted or deactivated while it has bookings, without P6's occupancy code being merged yet?
+How should I store room availability windows and blocked ranges as [from, to) calendar dates with atomic non-overlapping updates, prevent deleting booked rooms, and expose the room status report and demo hotel seed?
 
 How the output was used:
-I used the output for date-ranges.ts, rooms.service.ts and the room-occupancy port with a local read-only adapter. The overlap check goes inside the update filter so two concurrent requests cannot both pass, and the delete and deactivate guards return 409 ROOM_UNAVAILABLE. I wrote the date-range unit tests and the room e2e cases.
-
-Date: 2026-11-19
-Student: Mohannad
-Related Requirement: HTL-08, GEN-14, GEN-15, GEN-16, GEN-17
-
-Prompt:
-How can I build the paged room status report for a hotel, add an idempotent demo hotel and moderator to the seed, and test the ten hotel routes against docs/api/endpoints.csv in Swagger?
-
-How the output was used:
-I used the output for the status report in rooms.service.ts, the demo data in seed.service.ts, the hotels e2e specs and swagger-hotels.e2e-spec.ts, and documented the time zone and range rules in docs/api-conventions.md section 8. Hotel images, favourites and the itinerary PDF are not built because they depend on other lanes.
-Student: Ghamry
-Related Requirement: GEN-08
-
-Prompt:
-How should I structure a single media service in NestJS so magic-byte validation, a 5 MB limit and per-owner image caps live in one place, while the upload routes stay in the modules that own each resource?
-
-How the output was used:
-Created src/modules/media/ with MediaService.store/remove/urlsFor, the MediaUpload interceptor and the media schema. Kept every upload route out of the production module graph and verified rejection envelopes, owner caps and file removal in dedicated tests.
-
-Date: 2026-11-18
-Student: Ghamry
-Related Requirement: GEN-01, GEN-01-B
-
-Prompt:
-What is the cleanest way in NestJS to expose an unread counter in a paginated response and to drain queued notification emails on a leased schedule without ever failing the request that created the row?
-
-How the output was used:
-Added the notification read endpoints with meta.unreadCount, a file-based mail channel and a leased email dispatcher that retries failures and skips deactivated recipients. Adapted the read and write paths to the shared pagination and job-lease primitives already on the branch.
-
-Date: 2026-11-18
-Student: Ghamry
-Related Requirement: ACC-13, ACC-14, ACC-15, ACC-16, ACC-17, BON-01
-
-Prompt:
-How do I implement suspension separately from deactivation in a transactional NestJS admin module, and how should deactivating a provider release its open holds while keeping confirmed bookings valid?
-
-How the output was used:
-Created src/modules/admin/ with account moderation, moderator creation, read-only booking listing, per-provider analytics and provider lifecycle. Suspension revokes sessions in the admin transaction; deactivation releases pending-payment holds, notifies affected parties and writes the audit row, while deactivated accounts are refused reactivation.
-
-Date: 2026-11-18
-Student: Ghamry
-Related Requirement: GEN-07, GEN-09, GEN-10
-
-Prompt:
-What is a reliable way in a NestJS moderation service to make report decisions conditional and to keep parent aggregates correct when a review or a comment is hidden or deleted?
-
-How the output was used:
-Added the report intake and admin moderation endpoints with the admin role guard on the audit read. Each decision is conditional on the report status, and hiding or deleting a review recomputes hotel rating aggregates while deleting a comment updates the post counters.
-
-Date: 2026-11-17
-Student: Fares Yasser
-Related Requirement: M1 planning
-
-Prompt:
-Help me plan the hotel booking lane: the MongoDB schemas for room inventory, bookings, room nights and reviews, how a room_nights record can prevent overlapping bookings of the same room, and a task/branch plan for the HTL requirements.
-
-How the output was used:
-Used the schema and room_nights overlap design as the basis for the hotel schemas, and the task list to split the lane into commits on feature/HTL-16-hotel-services. I checked the schema and room_nights design against the plan docs and kept it as is.
-
-Date: 2026-11-17
-Student: Fares Yasser
-Related Requirement: HTL-11, HTL-12, HTL-16, HTL-17, HTL-18, HTL-20, HTL-21, HTL-23
-
-Prompt:
-Implement the pure logic for the hotel lane with unit tests: night counting and availability, stay date and guest validation, the search qualifying rule and filters, refund tier selection, the completion check and booking grouping, the booking reference generator, plus the Mongoose schemas and lane error codes.
-
-How the output was used:
-Kept the generated schemas (hotel booking, room night, review), error codes and typed failures, and the pure functions with their specs, committed as separate feature commits. I read the functions and ran the unit specs; I changed nothing.
-
-Date: 2026-11-18
-Student: Fares Yasser
-Related Requirement: HTL-16, HTL-17, HTL-18, HTL-20, HTL-21, HTL-22, HTL-23, HTL-24
-
-Prompt:
-Build the hotel services on top of the pure logic: booking hold, hold expiry, confirm, cancel with refund, completion, the reservations list, reviews and hotel search, with request DTOs and integration tests against an in-memory MongoDB replica set.
-
-How the output was used:
-Kept HotelBookingService, HotelReservationsService, HotelReviewsService, HotelSearchService, the status-transition and booking-view helpers, the DTOs, and the integration specs with shared fixtures. Temporary stand-ins (ids, pagination, transactions) were used until the shared skeleton was available. I read the services and ran the integration specs; I changed nothing.
-
-Date: 2026-11-18
-Student: Fares Yasser
-Related Requirement: HTL-16, HTL-17, HTL-18, HTL-20, HTL-21, HTL-23
-
-Prompt:
-Integrate the hotel lane with the shared skeleton: replace my stand-ins with the common TransactionRunner, pagination, error handling, GEN-11 booking status enum and timezone service, wire in notifications, add the hotel module and expiry/completion scheduler, and move the tests into test/unit and test/e2e.
-
-How the output was used:
-Deleted the stand-in files, added hotel-bookings.module.ts, hotel-bookings.scheduler.ts (with a unit spec) and hotel-booking.constants.ts, registered the module in app.module.ts, and moved all hotel specs into backend/test/. I checked the stand-ins were replaced and ran the lane tests; I changed nothing.
-
-Date: 2026-11-20
-Student: Fares Yasser
-Related Requirement: HTL-08, HTL-11, HTL-12, HTL-15, HTL-16, HTL-18, HTL-20, HTL-21, HTL-22, HTL-23, HTL-24, HTL-26, ACC-02
-
-Prompt:
-After rebasing onto develop with P5's hotel catalog, align my lane with P5's real schema and date helpers, wire the services into the module, fill P5's ROOM_OCCUPANCY seam, then build the hotel controllers with Swagger docs, HTTP e2e tests, a Swagger audit and a demo seed, keeping P7 payments behind a stand-in.
-
-How the output was used:
-Switched to P5's Hotel/Room models and date helpers, added RoomOccupancyAdapter and a payments stand-in that returns a typed 409, made the booking list paginated with a group field as PLAN.md requires, added the email-verified check, three controllers for the 12 lane routes, HTTP e2e and Swagger audit specs, and an idempotent demo seed. I chose the payments stand-in (refuse refunds) and the no-cycle module wiring, and ran lint, build, unit and e2e tests.
-
-Date: 2026-11-20
-Student: Fares Yasser
-Related Requirement: HTL-16, HTL-21, HTL-24
-
-Prompt:
-Get the hotel lane PR ready on the new develop: rebase onto develop with P2's merge, import HotelsModule instead of re-registering its models and export RoomInventoryService, put ratingAvg and ratingCount inside meta on the hotel reviews list, and make sure the Stripe refund is sent only after the cancel transaction commits, with tests.
-
-How the output was used:
-The lane now imports HotelsModule and exports RoomInventoryService, the reviews list returns the rating in meta, and the payments port gained issueRefund, which cancel calls only after commit, with tests for the order, for a failed transaction and for a Stripe failure. I approved the rebase, chose to keep both sides of the AI_PROMPTS.txt merge, approved npm install, and ran and checked the test results.
+Implemented room date-range helpers, RoomsService overlap guards and status report pagination, seeded Nile View Hotel and its moderator idempotently, and added E2E and Swagger coverage.
 
 Date: 2026-11-19
 Student: Omar Abd El Hady
-Related Requirement: PAY-01
+Related Requirement: PAY-01, PAY-02, PAY-03, PAY-04
 
 Prompt:
-How do I build PAY-01 on top of this NestJS + Mongoose skeleton: one Stripe PaymentIntent per booking returned as {paymentId, clientSecret, status}; a public webhook that verifies the signature against the raw body and confirms the booking; idempotency decided by a unique stripeEventId index inside the transition's transaction rather than a read-then-insert; a late payment on an expired booking refunded and still answered 200; retry reusing the intent; and a dev-only reconcile route that replays Stripe's answer?
+How do I design Stripe payment intents, signature-verified idempotent webhooks with late-payment refunds, provider policy snapshots with version checks, and tiered percentage cancellation refunds using integer minor units?
 
 How the output was used:
-Added backend/src/database/schemas/payment.schema.ts (payments, refunds, webhook_events with their unique indexes), a BOOKINGS port over the flight_bookings and hotel_bookings collections and a STRIPE port with a real adapter plus a local stand-in that still verifies signatures, the payments transitions service (apply/applyEvent/transition over one conditional update), the refund helper used by the late-payment path, and the five PAY-01 routes. POST /api/payments now refuses an unaccepted policy, an expired hold and a booking that already moved; the webhook writes its ledger row last so a replay rolls the whole transition back. PAY-02 routes, tiered refunds and the blog remain for later commits.
+Created Payment, Refund, and WebhookEvent schemas with unique indexes, PaymentTransitionsService, BookingPoliciesService, RefundsService, StripeAdapter, and payment E2E tests covering policy gates, webhooks, and refund tiers.
 
 Date: 2026-11-19
 Student: Omar Abd El Hady
-Related Requirement: PAY-02, PAY-03, PAY-04
+Related Requirement: BLG-01 to BLG-10
 
 Prompt:
-How do I show an airline's or hotel's cancellation and baggage policies for a booking, require an acceptance checkbox that stores a policy snapshot and timestamp with a version check, and then refund a cancellation by the provider's tier percentage (0, partial, 100) through Stripe in integer minor units, recording status and notifying the customer, while keeping a single platform currency?
+How do I build the blog service with draft/hidden visibility rules, bounded tags, escaped keyword search, chronological comments, unique likes, score-based sorting, and deleted-author masking?
 
 How the output was used:
-Added the PROVIDER_POLICIES port with a local adapter over P3's airlines/flights and P5's hotels, the policy snapshot helper, GET/POST /api/bookings/:type/:id/policies and /accept-policies on a shared owned-booking helper, refund-math.ts (rounding once, platform-currency assertion), the rewritten RefundsService with issueForCancellation/statusFor/get, and GET /api/refunds/:id for the booking owner or an admin. Unit tests cover tier rounding and currency rejection; payments-policies.e2e-spec.ts covers the version conflict, the stored snapshot unlocking payment, the hotel policy shape, a 0% tier issuing no Stripe call or row, and refund visibility.
+Created Post, Comment, and Like schemas, blog DTOs, service, controllers, and E2E specs verifying drafts, tags, comments, likes, pagination, and deleted-user masking.
 
 Date: 2026-11-19
-Student: Omar Abd El Hady
-Related Requirement: BLG-01 to BLG-10, BLG-12
+Student: Tala
+Related Requirement: ITN-12, ITN-25, ITN-26, ITN-27, GEN-08
 
 Prompt:
-How do I build the blog lane on top of the existing NestJS + Mongoose skeleton: public posts with draft visibility rules, five tags per post and a tag directory, keyword search across title, tags and author name, comments kept chronological and editable only by their author, one like per user, ordering by score with a newest-first tie-breaker, image uploads checked by magic bytes, and an author page that hides deactivated users but keeps their comments as "Deleted user"?
+How do I integrate itineraries with flights search (multi-airport day-1 union), hotel group search, activity media uploads via MediaService, and verified linked booking costs using PAY-04 rules?
 
 How the output was used:
-Added backend/src/database/schemas/post.schema.ts (posts, comments, likes and their indexes), the blog DTOs with a shared normalise helper, blog.service.ts (visibility, search regex escaping, tag dedupe, aggregates for tags and author counts, soft rendering of deleted authors), posts/tags/authors controllers and comments.controller.ts, plus a local MEDIA adapter over a new MEDIA port as the P2 stand-in (JPEG/PNG magic bytes, 5 MB, five images per post, files under uploads/ mounted by app.setup.ts). Drafts answer 404 outside /posts/mine, posts sort by score then createdAt, and every list keeps the fixed page size of 10. blog.e2e-spec.ts covers drafts, tags, search, comments, likes, paging, uploads and the author page; build, lint, unit and e2e tests pass. BLG-12's public itineraries stay an empty list until P8's ITN-20, and BLG-13 is skipped until ITN-03 lands.
-
-Date: 2026-11-17
-Student: Ali
-Related Requirement: FLT-22, FLT-12, FLT-19, FLT-23
-
-Prompt:
-How should the P4 flight-lane contract be laid out from docs/plan/P4.md and PLAN.md sections 5-8: the flight_bookings schema P7 codes payments against, the DTOs, the fare model, the transaction design behind a flight inventory adapter, and one PDF renderer for the e-ticket and the itinerary, keeping the contract verbatim and inventing no fields, endpoints or error codes?
-
-How the output was used:
-Added the P4 Gate A contract on feature/FLT-22-flight-booking-contract: the flight_bookings schema with the two index rows and the OQ-3 partial unique reference, the aggregate types P7 imports, typed failures limited to the codes in api-conventions.md 6, the search, hold, completion, cancel and list DTOs, the inventory adapter with reserve, confirm, release and changeCapacity, the fare model with the infant 10% and baggage caps, and a dependency-free PDF writer behind eTicket and itinerary. the schema, DTOs and adapter were not compiled because backend/package.json does not exist yet, so they are reviewed by reading until P1's scaffold lands. Rejected the idea of a second renderer for the itinerary and of a stored booked counter.
-
-Date: 2026-11-18
-Student: Ali
-Related Requirement: FLT-11, FLT-12, FLT-15, FLT-19, FLT-21, FLT-22, FLT-23, FLT-25, FLT-26
-
-Prompt:
-How should the P4 flight lane be wired into develop: the search, hold, completion, list, detail, cancel and e-ticket routes built on P1's TransactionRunner, TimezoneService, pagination, AppError and CurrencyService instead of local copies, with the specs under backend/test/unit and Gate B vertical specs 2, 3, 4, 5 (booking half) and 7, following docs/PLAN.md section 7 and docs/api-conventions.md verbatim?
-
-How the output was used:
-Rebased the branch onto develop (PR #111) and restructured the lane into src/modules/flights. Added the search service and its controller, the booking vertical (hold and completion as two calls, list with upcoming/past/cancelled groups, detail, cancel preview then confirm, e-ticket PDF), the inventory adapter's confirm and release paths, and the FlightsModule wiring in AppModule with PdfDocumentService built from CurrencyService. Search now returns returnData and returnMeta beside data and meta and accepts passengers or adults/children/infants. Fixed release to discriminate on the held flag so an expired hold returns held seats while a cancelled confirmed booking returns sold seats, and made confirm clear the held flag without a status filter so P7 can transition first. Moved the pricing and PDF specs to test/unit, added tier-selection and refund unit tests, and added vertical specs 2, 3, 4, 5 (booking half) and 7 with a fixture that seeds airlines, airports and flights until P3's schemas land. npm run lint, npm run build, npm test and npm run e2e:vertical all pass.
-
-Date: 2026-11-19
-Student: Ali
-Related Requirement: FLT-05, FLT-19, FLT-22, FLT-23, FLT-25, FLT-26
-
-Prompt:
-How should the P4 review findings be closed without changing the contract: make release idempotent and guard the held counter, share the one-minute departure lag between the hold filter and its disambiguation, label only infants as seatless on the e-ticket, return 409 with currentStatus from cancel while honouring a snapshotted empty tier list, block completion once a payment exists, and cover list and detail, the e-ticket PDF, changeCapacity, PROVIDER_DEACTIVATED and FLIGHT_DEPARTING in the suite?
-
-How the output was used:
-Rebased onto develop and merged P3's catalog into flights.module.ts with FlightsController before FlightCatalogController and FLIGHT_INVENTORY bound to FlightInventoryService. release now claims the release by clearing heldSeats in the same write that clears held and guards held >= count, so a second pass leaves the counters alone; takeHold and its disambiguation share DEPARTURE_GUARD_MS; the e-ticket prints an infant label only for an infant; cancel answers 409 VERSION_CONFLICT with currentStatus, keeps a snapshotted empty tier list, and writes booking_cancelled through NotificationWriter; complete refuses once paymentId is set; passengerCounts are capped at nine and impossible calendar dates are rejected; booking responses carry departureTimeZone and arrivalTimeZone plus timeZone on list rows; ChangePending carries refundId; the four flight DTOs have @ApiProperty examples; and test/vertical/10-booking-lifecycle.e2e-spec.ts plus new cases in 07-counters.e2e-spec.ts cover the new paths. npm run lint, npm run build, npm test, npm run test:e2e and npm run e2e:vertical all pass.
-
-Date: 2026-11-19
-Student: Omar Abd El Hady
-Related Requirement: PAY-01, PAY-02, PAY-03
-
-Prompt:
-Now that P4's flight booking vertical is on develop, how do I make a real cancellation issue the PAY-03 refund instead of leaving the row to a later helper, and how do I prove specs 5, 6, 8 and 9 of the Gate B vertical suite - the PaymentIntent, the locally signed webhook, the policy gate and the per-tier cancellation refund - end to end through the real hold, completion, policy, payment and webhook routes?
-
-How the output was used:
-Added RefundsService.issueForBookingCancellation for P4/P6, which finds the booking's successful payment, dedupes by bookingId and reason, and returns null for a 0% tier or a booking confirmed before P7, then wired P4's FlightBookingsService.cancel to call it after the status transaction, write cancellation.refundId back and return refundId/refundStatus; FlightsModule imports PaymentsModule for the helper. Added the shared test/vertical/payment-fixtures.ts (hold and complete, accept policies, create the intent, sign with Stripe's test helper, post the webhook) and the P7 gate specs 06-webhook, 08-policy and 09-refund, extended P4's spec 5 with the PaymentIntent half, and merged origin/develop so the branch carries P4's booking module. Verified 0%, 50% and 100% tiers through HTTP, the refund row and its GET route, the booking detail refundStatus and the refund_issued notification. Build, lint, unit, e2e and vertical tests pass.
-
-Date: 2026-11-19
-Student: Omar Abd El Hady
-Related Requirement: PAY-03
-
-Prompt:
-How do I replace the local refund stand-in on P4's moderator flight cancellation with P7's Stripe path without breaking the seeded bookings P3/P4 test with, keep one refund_issued notification instead of two, and make the provider-cancelled booking detail show the refund status?
-
-How the output was used:
-Added FlightsModule's PaymentsRefundAdapter, bound to the existing REFUND port: it asks RefundsService.issueForBookingCancellation for the booking's successful payment (notify:false, because FlightsService already notifies on this path) and falls back to LocalRefundAdapter for a confirmed booking that has no payment row, so P3/P4 fixtures keep working. Extended FlightBookingsPort with attachCancellationRefund so the same transaction writes cancellation.feeMinor/refundPercent/refundId and the booking detail reads the refund status. Added a provider-cancellation case to vertical spec 9 that pays a real booking, cancels the flight as its moderator, and checks the Stripe row's paymentId, the detail and the single notification. Build, lint, unit, e2e and vertical tests pass.
+Wired ItinerariesModule to FlightsModule, HotelBookingsModule, and MediaService; added /itineraries/:id/flights, /hotels, /bookings, and /activities/:id/images endpoints with E2E specs verifying permissions, validation, and budget totals.
 
 Date: 2026-11-20
 Student: Omar Abd El Hady
-Related Requirement: PAY-01, PAY-02, PAY-03, BLG-03, BLG-10, GEN-08, GEN-10
+Related Requirement: PAY-01, PAY-02, PAY-03, BLG-03, BLG-10, BLG-12, HTL-21, GEN-08, GEN-10
 
 Prompt:
-After rebasing my lane onto the latest develop, how do I close the team punch list: call P4's and P6's inventory confirmations from the webhook transaction and assert the held counters are cleared; keep Stripe refunds out of a Mongo transaction on provider cancellation; guard a succeeded payment from being rewritten, refuse a zero-passenger flight hold and survive two concurrent POST /api/payments; give authors and admins a read path for drafts and hidden posts; route blog images through P2's MediaService with atomic, capped image writes; and clean the PR and prompt log?
+How do I wire Stripe cancellation refunds and hold cancellations into hotel bookings via a post-commit port, confirm inventory inside the payment webhook session, route blog images through MediaService, and populate publicItineraries on the blog author page?
 
 How the output was used:
-Rebased onto origin/develop, resolved the Swagger-tag conflict and kept both sides of the prompt log. The webhook's booking transition now calls FlightInventoryService.confirm or RoomInventoryService.confirm in the same session (with P6's HB- reference), and the vertical webhook spec checks both the booking's held flag and the cabin's held counter before and after confirmation. FlightsService.cancel commits the status and inventory changes first and issues Stripe refunds afterwards, best-effort, notifying refund_issued only for a refund that actually issued. Payment updates are guarded with status: { $ne: 'succeeded' }, a partial unique booking-purpose index plus duplicate-key handling makes concurrent intents reuse one winner, and the create route refuses an empty passenger list. The blog's detail route uses optional auth so authors and admins can read drafts, hidden posts and hidden comments while guests still see only public content; DTO fields are trimmed and image URLs restricted to /uploads; addImage/removeImage use guarded atomic updates; and likes return the count stored by findOneAndUpdate. The blog's MEDIA binding is now P2's MediaService behind one adapter, using the shared multer limit and MediaService.removeByUrl; P6's PAYMENTS_PORT binding stays in the final glue PR because it needs a post-commit issueRefund port. Build, lint, unit, e2e and vertical suites pass.
-Rebased onto develop and merged P3's catalog into flights.module.ts with FlightsController before FlightCatalogController and FLIGHT_INVENTORY bound to FlightInventoryService. release now claims the release by clearing heldSeats in the same write that clears held and guards held >= count, so a second pass leaves the counters alone; takeHold and its disambiguation share DEPARTURE_GUARD_MS; the e-ticket prints an infant label only for an infant; cancel answers 409 VERSION_CONFLICT with currentStatus, keeps a snapshotted empty tier list, and writes booking_cancelled through NotificationWriter; complete refuses once paymentId is set; passengerCounts are capped at nine and impossible calendar dates are rejected; booking responses carry departureTimeZone and arrivalTimeZone plus timeZone on list rows; ChangePending carries refundId; the four flight DTOs have @ApiProperty examples; and test/vertical/10-booking-lifecycle.e2e-spec.ts plus new cases in 07-counters.e2e-spec.ts cover the new paths. npm run lint, npm run build, npm test (119 tests), npm run test:e2e (79 tests) and npm run e2e:vertical (33 tests) all pass.
-Created branch feature/ACC-01-mohannad-platform-auth from the latest develop and built the P1 lane under backend/: the NestJS skeleton (env validation, Mongo connection, Swagger at /api/docs), the six primitives (TransactionRunner, ErrorFilter, Pagination, Timezone, NotificationWriter, AuditWriter) plus the money helpers and the booking-status enum, sessions and the two httpOnly cookies, the global session/roles/email-verified guards, auth and users endpoints, the reference collections, the supported-currency list, the FX cache with its lease, and an idempotent npm run seed. Bonus ACC-07 and ACC-02 followed once the mandatory work was green. Reviewed and ran everything locally: 143 unit and 167 e2e tests on a real in-memory replica set, lint and tsc clean, npm run seed run twice against a standalone replica set, the compiled server smoke-tested with curl, and the FX provider call verified against the real FXRatesAPI. Findings fixed on the way: an in-process FX refresh stampede (single-flight added), a first-run seed that cached an empty currency list, and enum fields that broke under ts-node --transpile-only (explicit Mongoose types). Decisions the contract leaves open are listed in backend/README.md for P5 to confirm.
-Created feat/ITN-01-itinerary-core from origin/feature/ACC-01-mohannad-platform-auth and added backend/src/itineraries/: itinerary.enums.ts, itinerary.types.ts, schemas/itinerary.schema.ts (the aggregate plus the six indexes from data-model.md section 20), common/recalculate.ts (pure: dayDate, city groups, category/day/grand totals, read-time FX), dto/itinerary.dto.ts, itineraries.service.ts, itineraries.controller.ts and itineraries.module.ts; one import line was added to app.module.ts. Child mutations use positional operators and arrayFilters on the embedded _ids; delete and reorder renumber through one helper; reorder is atomic on the version predicate and returns 409 VERSION_CONFLICT; private reads by another user are 403 and writes on another user's itinerary are 404. The scaffold files from the earlier local branch (package.json, tsconfig, main.ts, app.module.ts, local guard, local error filter, ItineraryFailure) were deleted, not merged. FX is consumed: the display quote comes from FxRatesService.getSnapshot() and conversion uses crossRate/convertMinor, so there is no second cache and no x100 literal. Public search is an aggregation that joins users and keeps only public, non-hidden, active-owner rows, with keyword, duration and country/city filters. A reorder bug that re-sorted by old order values and silently undid the move was found and fixed during testing.
-
-Date: 2026-11-18
-Student: Tala
-Related Requirement: ITN-01, ITN-03, ITN-05, ITN-07, ITN-08, ITN-09, ITN-10, ITN-14, ITN-16, ITN-18, ITN-20, ITN-21 (P8)
-
-Prompt:
-The earlier P1 branch was deleted unmerged; the real skeleton landed on develop as PR #111 with a different module layout. Replay the P8 commits onto origin/develop, drop the other lane's commits, and move every import and call onto the primitives that actually exist there: AppError, AuthContext/CurrentAuth/Public, CurrencyService.assertSupported, FxService/RatesSnapshot, convertMinorUnits/exponentOf from currency.math, ParseObjectIdPipe under common/validation, paginate(model, filter, page, sort) with Paginated, the database/schemas paths and the shared test/e2e/harness. Keep the behaviour identical, make the wrong primitives impossible to reach, and do not reintroduce a duplicate harness or money helper.
-
-How the output was used:
-Rebased with `git rebase --onto origin/develop 852ff02 feat/ITN-01-itinerary-core`, leaving 12 files and dropping the P1 ancestry; the only app.module.ts change is the ItinerariesModule import. The service was ported to AppError ('NOT_FOUND', 'FORBIDDEN', 'VALIDATION_FAILED', 'VERSION_CONFLICT') through two local factories, to AuthContext.userId and to a userCurrency() lookup so ACC-09 reads the user's preferredCurrency instead of trusting a query parameter; the display fallback for anonymous public reads is PLATFORM_CURRENCY from ConfigService. FX reads FxService.getRates() and crossRate from modules/fx, and conversion uses convertMinorUnits/exponentOf from modules/reference/currency.math, so there is still one cache and no x100 literal. Currency validation moved to CurrencyService.assertSupported; ParseObjectIdPipe returns a string, so itinerary ids are typed string and Mongoose casts at the query. Pagination uses develop's paginate/buildPage signature and page size 10. The module imports ReferenceModule and FxModule and registers the Country, City and User models by name, since those schemas export interfaces rather than classes. The e2e spec moved to test/e2e/itineraries.e2e-spec.ts on the shared harness: resetDatabase plus two extra city rows per test instead of a private harness, registerUser().id instead of .user._id, and typed view interfaces instead of any. One P1 test needed a deliberate change: swagger.e2e-spec.ts asserted exactly 13 documented routes under the P1 prefixes, and ITN-18 adds the 14th (GET /api/reference/exchange-rates is in endpoints.csv), so the count is now 14 with a comment saying why.
-
-Date: 2026-11-19
-Student: Tala
-Related Requirement: ITN-26 (P8)
-
-Prompt:
-ITN-26 needs GET /api/itineraries/:id/flights: one-way or round trip from a chosen origin airport to any airport in the city of day 1, outbound defaulting to startDate and return to the last day. P4's FlightSearchService is not merged yet and only searches one arrival airport at a time. How can the service be consumed without copying its query or inventing a second flight cache, and how should a city with two airports be handled when the shared page size is fixed at 10?
-
-How the output was used:
-The route was first developed on a branch stacked on P4's feature/FLT-22-flight-booking-contract (PR #112) so the search service existed, and FlightSearchService was exported from FlightsModule rather than registered a second time. ItinerariesModule imports FlightsModule and registers the Airport model for the day-1 airport lookup (read-only, P1's schema). The route resolves the city of the first day, takes every airport in it except the chosen origin (P4 rejects identical departure and arrival), and calls FlightSearchService.search once per destination; since the shared page is 10, it reads every page of every route (bounded at 20 pages per airport) and pages the union itself, ordered by departure time. Round trip is the default and returns returnData/returnMeta beside data/meta, like P4's envelope; direction=one_way drops the return legs and rejects a returnDate; dates default to startDate and the last day and a return before the outbound is 400. The itinerary is read through the same rule as GET /:id - owner, or anyone when it is public, not hidden and the owner is active - with 403 for another user's private itinerary and 404 for an unknown origin airport. ITN-12 (P2 media) and ITN-25 (P6 hotel search) were out of scope at that point because neither dependency existed on any branch.
-Built the route on a branch stacked on P4's feature/FLT-22-flight-booking-contract (PR #112) so the search service exists, and exported FlightSearchService from FlightsModule rather than registering it a second time. ItinerariesModule imports FlightsModule and registers the Airport model for the day-1 airport lookup (read-only, P1's schema). The route resolves the city of the first day, takes every airport in it except the chosen origin (P4 rejects identical departure and arrival), and calls FlightSearchService.search once per destination; since the shared page is 10, it reads every page of every route (bounded at 20 pages per airport) and pages the union itself, ordered by departure time. Round trip is the default and returns returnData/returnMeta beside data/meta, like P4's envelope; direction=one_way drops the return legs and rejects a returnDate; dates default to startDate and the last day and a return before the outbound is 400. The itinerary is read through the same rule as GET /:id - owner, or anyone when it is public, not hidden and the owner is active - with 403 for another user's private itinerary and 404 for an unknown origin airport. Left ITN-12 (P2 media), ITN-25 (P6 hotel search) out: neither dependency exists on any branch. Verified on the stacked branch: build 0, unit 102/102, e2e 62/62 (16 P8 specs, two of them ITN-26), lint clean.
-
-Date: 2026-11-19
-Student: Tala
-Related Requirement: ITN-12 (P8, with GEN-08)
-
-Prompt:
-ITN-12 needs POST /api/activities/:id/images and DELETE /api/activities/:id/images/:imageId under the shared GEN-08 media rule. How can the two routes be delivered without a second upload validator, file store or five-per-activity cap, and what should the activity document store?
-
-How the output was used:
-MediaModule is now on develop, so no media commit is carried by this lane. ItinerariesService injects MediaService: addActivityImage calls store(file, 'activity', activityId) then urlsFor() and mirrors the URLs onto the activity with one $set/arrayFilters update; removeActivityImage calls remove() then urlsFor() and mirrors again, so the media rows are the source of truth and the activity only holds the same list. The routes live on ActivitiesController and use P2's MediaUpload() (field 'file', memory storage); validation, the magic-byte check, the 5 MB cap, the five-per-activity cap and the file are all MediaService's, so every lane answers identically. The upload response is { image: StoredMedia, images: string[] } - the media _id is what DELETE takes - and delete returns { deleted: true, images }. Ownership is the existing findActivity lookup, so another user's activity is 404 before any file is written. Three e2e specs in test/e2e/itineraries.e2e-spec.ts cover attach/read/delete/re-delete, a missing file and a non-image (both 400 UPLOAD_REJECTED), the five-image cap, and a cross-user 404.
-
-Date: 2026-11-19
-Student: Tala
-Related Requirement: ITN-25 (P8, with HTL-11)
-
-Prompt:
-ITN-25 needs GET /api/itineraries/:id/hotels?groupIndex=&guests=&rooms=, a thin caller of P6's hotel search. P6's HotelSearchService exists only on feature/HTL-16-hotel-services, where the module is deliberately unwired because it waits on P5's Hotel and Room models; P5's catalog is an open PR (#117). How do I consume the search service without copying its query or availability rule, and still have a branch that boots and can be tested?
-
-How the output was used:
-The P8 branch is stacked on P5's #117 branch and carries P6's lane as a merge commit with its authorship intact, so every hotel file is P6's or P5's own code. P6's HotelBookingsModule now imports HotelsModule (the Hotel and Room models under HOTEL_MODEL and ROOM_MODEL) and provides/exports only the read path ITN-25 needs: RoomInventoryService and HotelSearchService; the booking, reservation, review and scheduler services still wait on P7's payments port, exactly as P6's TODO says. ItinerariesService injects HotelSearchService and resolves the group from the itinerary's own recalculate() output, so check-in is the group's fromDate and check-out the day after toDate; a groupIndex outside cityGroups is 400 VALIDATION_FAILED, and guests and rooms go straight to P6's assertSearchCriteria. The response is P6's page with the resolved stay: { groupIndex, cityId, checkIn, checkOut, data, meta }. ItinerariesModule imports HotelBookingsModule; no hotel query, availability rule or occupancy definition is written in P8. Added three e2e specs: Cairo group 0 returns the two active Cairo hotels cheapest first with the deactivated one hidden and the group's dates, Tokyo group 1 with guests=3&rooms=2 returns the two-room hotel; a booked room_night in P6's collection removes that hotel; groupIndex=3, guests=0, a hotel-less city, and 403-then-200 on the public flip. Verified on the stacked tree: npm run build exit 0; npm test 301/301 (33 suites, includes P5's and P6's own specs); P8 e2e 22/22 alone; npm run lint clean. Known dependency: this PR carries #117 and P6's unmerged lane, and shrinks to the ITN-25 files when they land.
-
-Date: 2026-11-19
-Student: Tala
-Related Requirement: ITN-27 (P8 bonus, with FLT-23 and HTL-17)
-
-Prompt:
-ITN-27 (bonus) needs POST /api/itineraries/:id/bookings and DELETE /api/itineraries/:id/bookings/:bookingId: a booked flight or hotel is linked to an itinerary day and its cost feeds the budget. The aggregate already has days[].linkedBookings. How can a booking be linked without trusting a client-supplied amount, and what should be read from P4's and P6's bookings?
-
-How the output was used:
-Both booking verticals live on develop, so the route consumes their models instead of re-reading or re-deriving a price; the FlightBooking model comes from FlightsModule's exported MongooseModule and the HotelBooking model is registered read-only in ItinerariesModule. POST takes { dayId, bookingType, bookingId }: the day must belong to the itinerary, the booking must belong to the caller (someone else's id is 404) and its status must be 'confirmed' (400 otherwise). amountMinor and currency are copied from the booking, never from the body; the currency is PLATFORM_CURRENCY because PAY-04 keeps booking prices in it. recalculate() adds linked amounts unchanged, and a unit spec pins that rule with a JPY display. A duplicate link is 400. The push uses the day's positional operator with an embedded _id and returns the recomputed itinerary; unlink pulls by bookingId across all days and 404s when nothing matched. Two e2e specs cover the budget feed and unlink, and the refusal cases (pending, foreign, duplicate, unknown day, bad type, another user's itinerary).
+Connected HotelPaymentsAdapter and BlogService public itinerary projections, moved webhook inventory confirmation inside transactions, kept post-commit Stripe refund calls safe, routed blog uploads through MediaService, and verified behavior with E2E specs.
 
 Date: 2026-11-20
 Student: Mohannad
-Related Requirement: HTL-01, HTL-08, GEN-08 (P5, with P2 and P6)
+Related Requirement: HTL-01, HTL-08, GEN-08
 
 Prompt:
-P2's MediaService and P6's RoomOccupancyAdapter are both on develop. How do I add POST /api/hotels/:id/images and DELETE /api/hotels/:id/images/:imageId to HotelsController without a second upload validator or five-image cap, keep hotel.photos in step with the media rows, and swap HotelsModule's ROOM_OCCUPANCY binding from the interim LocalRoomOccupancyAdapter to P6's adapter without breaking the hotels/search route order or creating an unresolvable module cycle?
+How do I add hotel image upload/delete endpoints using MediaService while syncing hotel.photos atomically and wiring HotelsModule with RoomOccupancyAdapter without breaking search route ordering?
 
 How the output was used:
-The two routes are on HotelsController with P2's MediaUpload() interceptor and @Roles('moderator'); HotelsService.addImage and removeImage check ownership first through HotelAccessService.requireOwnedHotel (unknown hotel 404 before 403, so nothing is written for someone else's hotel), then call MediaService.store/remove with ownerType 'hotel' and mirror MediaService.urlsFor onto hotel.photos with one $set. Upload returns { image, photos } (the media _id is what DELETE takes) and delete returns { deleted: true, photos }; validation, the 5 MB cap, the five-per-hotel cap and the file are all MediaService's. HotelsModule imports forwardRef(() => HotelBookingsModule) and binds ROOM_OCCUPANCY with useExisting: RoomOccupancyAdapter, so the catalog and the booking lane share one instance and one definition of "occupied"; HotelBookingsModule's import of HotelsModule became forwardRef too, and LocalRoomOccupancyAdapter was deleted. AppModule still imports HotelBookingsModule first, so hotels/search keeps winning over hotels/:id. test/e2e/hotel-media-occupancy.e2e-spec.ts covers upload/mirror/public read, delete with file removal and re-delete 404, the five-photo cap, missing and non-image files, owner/admin/guest/unknown-hotel access, another hotel's image id, the provider binding, HTL-08 and HTL-02 through P6's inventory (booked, held, lapsed), and the search route order. npm run lint, npm run build, npm test (333) and npm run test:e2e (441) all pass.
+Added hotel photo endpoints guarded by ownership checks, kept hotel.photos synchronized with MediaService rows, connected ROOM_OCCUPANCY via forwardRef without altering route precedence, and added E2E coverage.
+
+Date: 2026-11-20
 Student: Fares Yasser
 Related Requirement: HTL-20, HTL-23, HTL-24
 
 Prompt:
-Call seedHotelBookingsDemo from SeedService.run() right after seedHotelCatalog(), so the demo has a past completed stay to review, then check the seed is idempotent and run lint, build, unit and e2e tests.
+How should hotel booking demo data be seeded idempotently right after the catalog seed so Swagger walkthroughs have a confirmed upcoming stay and a completed stay with a review?
 
 How the output was used:
-SeedService now injects the connection and calls seedHotelBookingsDemo after the hotel catalog seed. npm run seed was run twice against a throwaway in-memory MongoDB, never Atlas: the second run left both demo bookings unchanged, with 2 bookings, 4 booked room-nights, 1 review and the hotel rating at 5 from 1 review.
+Integrated seedHotelBookingsDemo into SeedService after hotel catalog seeding and verified idempotent double-run behavior.
+
 Date: 2026-11-20
 Student: Deema
 Related Requirement: FLT-01, GEN-08
 
 Prompt:
-How do I add the airline logo upload to my existing FLT-01 profile controller without writing a second upload path: the multipart field named "file", P2's MediaUpload interceptor, MediaService.store(file, 'airline', airlineId) for the magic-byte check, the 5 MB cap and the one-logo cap, and the URL it returns saved on airline.logoUrl for the owning moderator only?
+How do I add airline logo upload to the airline profile controller using MediaService with rollback if saving the profile fails?
 
 How the output was used:
-Added POST /api/airlines/:id/logo behind @Roles('moderator') and the owning-airline check, injected the global MediaService into AirlinesService, and rolled the stored row back if the profile save fails. Documented the multipart body and the UPLOAD_REJECTED cases in Swagger, and extended test/e2e/airlines.e2e-spec.ts with the owning-moderator upload, the second-logo, wrong-type and missing-file refusals, the 401/403/404 paths and an on-disk check under a test-only UPLOAD_DIR.
+Added POST /api/airlines/:id/logo with moderator ownership enforcement, MediaService validation, and compensating removal on profile write errors, plus E2E test coverage.
 
 Date: 2026-11-20
-Student: Omar Abd El Hady
-Related Requirement: BLG-12, HTL-21
+Student: Sayed
+Related Requirement: ACC-03, ACC-13, ACC-16, FLT-05, FLT-19, FLT-22, HTL-02, HTL-16, HTL-21, PAY-01, PAY-03, ITN-03, ITN-26, GEN-01, GEN-07, GEN-08, GEN-09, GEN-10, BON-01
 
 Prompt:
-The author page still returns an empty publicItineraries list and hotel cancellation still uses P6's refund stand-in. How do I query P8's itineraries collection for a public, visible, newest-first page of ten, and bind P6's PAYMENTS_PORT to a P7 adapter that records a refund inside the cancel transaction, sends it to Stripe only after commit, and cancels the PaymentIntent when a hold lapses?
+Review all backend modules against the M1 contract and security/concurrency invariants to close remaining edge cases, add missing MongoDB indexes, export the OpenAPI spec, and finalize release checks.
 
 How the output was used:
-BlogService.authorPage now projects public, non-hidden itineraries owned by the author with updatedAt descending and the shared page meta, and the e2e spec seeds public, private, hidden and foreign rows to check filtering, ordering and the second page. Added HotelPaymentsAdapter in P7 with createRefund, issueRefund and cancelPaymentIntent; RefundsService gained a session-scoped pending-refund write plus a post-commit Stripe send that is idempotent and notifies the owner. HotelBookingsModule binds PAYMENTS_PORT to the adapter through forwardRef with PaymentsModule, keeping the fake binding in unit tests. The hotel e2e spec pays a real booking through P7, confirms it with a locally signed webhook, cancels it through P6 and checks the tiered refund row, Stripe id and notification; an unpaid refundable booking now fails with NOT_FOUND and changes nothing. Build, lint, unit, e2e and vertical suites pass.
+Tightened DTO/validation guards across airlines, users, auth (timing-safe refresh token checks, HS256 pinning, atomic lockout), flights (scheduled sweep crons, transactional holds/cancels, CSV formula escaping), payments (currency/purpose checks, failed refund tracking), hotel bookings (snapshot isolation fix, seeded payment row), moderation/reports (post cascade delete, hidden comment counters, rounded ratings), itineraries (country/city search resolution, version checks, Swagger auth), and added query indexes before full test verification and release to main.

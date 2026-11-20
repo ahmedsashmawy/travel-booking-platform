@@ -72,6 +72,7 @@ function toObjectId(value: Types.ObjectId | string, field: string): Types.Object
 @Injectable()
 export class FlightInventoryService {
   private readonly flights: Collection<FlightCounterDocument>;
+  private readonly seats: Collection<{ bookingId: Types.ObjectId }>;
 
   constructor(
     @InjectConnection() connection: Connection,
@@ -81,6 +82,7 @@ export class FlightInventoryService {
     // the connection keeps one owner of the type and avoids a second model
     // registration that would collide the moment their module lands.
     this.flights = connection.collection<FlightCounterDocument>('flights');
+    this.seats = connection.collection<{ bookingId: Types.ObjectId }>('seats');
   }
 
   /**
@@ -243,6 +245,8 @@ export class FlightInventoryService {
         ]);
       }
     }
+
+    await this.seats.deleteMany({ bookingId }, { session });
   }
 
   /**
@@ -280,7 +284,17 @@ export class FlightInventoryService {
     }
 
     const updated = await this.flights.updateOne(
-      { _id: flightId, cabins: { $elemMatch: { _id: cabinId, capacity: cabin.capacity } } },
+      {
+        _id: flightId,
+        status: 'scheduled',
+        cabins: {
+          $elemMatch: {
+            _id: cabinId,
+            capacity: cabin.capacity,
+            ...(delta < 0 ? { available: { $gte: -delta } } : {}),
+          },
+        },
+      },
       { $inc: { 'cabins.$.capacity': delta, 'cabins.$.available': delta } },
       { session },
     );

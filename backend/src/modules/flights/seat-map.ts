@@ -7,7 +7,7 @@
 export const SEAT_LETTERS = 'ABCDEFGHJK';
 export const SEATS_PER_ROW = SEAT_LETTERS.length;
 
-const SEAT_PATTERN = /^(\d+)([A-K])$/;
+const SEAT_PATTERN = /^([1-9]\d*)([A-HJK])$/;
 
 export function generateSeatNumbers(capacity: number): string[] {
   if (!Number.isInteger(capacity) || capacity < 1) return [];

@@ -40,13 +40,17 @@ export class SessionTokensService {
 
   signAccess(claims: Omit<AccessClaims, 'typ'>): string {
     return jwt.sign({ ...claims, typ: 'access' }, this.accessSecret, {
+      algorithm: 'HS256',
       expiresIn: ACCESS_TTL_SECONDS,
     });
   }
 
   signRefresh(userId: string, sessionId: string, jti: string): string {
     const claims: RefreshClaims = { sub: userId, sid: sessionId, jti, typ: 'refresh' };
-    return jwt.sign(claims, this.refreshSecret, { expiresIn: REFRESH_TTL_SECONDS });
+    return jwt.sign(claims, this.refreshSecret, {
+      algorithm: 'HS256',
+      expiresIn: REFRESH_TTL_SECONDS,
+    });
   }
 
   verifyAccess(token: string): AccessClaims {
@@ -67,7 +71,7 @@ export class SessionTokensService {
 
   private verifyRaw(token: string, secret: string): unknown {
     try {
-      return jwt.verify(token, secret);
+      return jwt.verify(token, secret, { algorithms: ['HS256'] });
     } catch {
       throw this.authRequired();
     }

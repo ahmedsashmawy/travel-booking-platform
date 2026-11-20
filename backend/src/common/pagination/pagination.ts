@@ -79,11 +79,13 @@ export async function paginate<T>(
   filter: FilterQuery<T>,
   page: number | undefined,
   sort: Record<string, 1 | -1> = { createdAt: -1 },
+  projection?: string | Record<string, 0 | 1>,
 ): Promise<Paginated<T>> {
   const window = pageQuery({ page });
+  const finder = model.find(filter, projection).sort(sort).skip(window.skip).limit(window.limit);
   const [total, data] = await Promise.all([
     model.countDocuments(filter),
-    model.find(filter).sort(sort).skip(window.skip).limit(window.limit).lean<T[]>().exec(),
+    finder.lean<T[]>().exec(),
   ]);
 
   return { data, meta: buildMeta(total, window.page) };

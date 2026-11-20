@@ -11,6 +11,9 @@ export type RoomNightState = (typeof ROOM_NIGHT_STATES)[number];
 export const HOLD_MINUTES = 10;
 export const HOLD_MS = HOLD_MINUTES * 60 * 1000;
 
+/** Upper bound on stay length so availability expansion stays bounded. */
+export const MAX_STAY_NIGHTS = 92;
+
 /** HTL-20 groups, as `PLAN.md` 6 defines them for every booking list. */
 export const BOOKING_GROUPS = ['upcoming', 'past', 'cancelled'] as const;
 export type BookingGroup = (typeof BOOKING_GROUPS)[number];

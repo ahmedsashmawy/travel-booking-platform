@@ -73,42 +73,47 @@ export class HotelBookingService {
   async createHold(userId: Types.ObjectId | string, input: HoldInput, now: Date = new Date()): Promise<HotelBookingView> {
     const user = parseObjectId(userId, 'userId');
     const hotelId = parseObjectId(input.hotelId, 'hotelId');
-    const hotel = await this.hotels.findById(hotelId).lean<HotelRecord>();
-    if (!hotel) throw HotelFailure.notFound('Hotel');
-    if (!isHotelActive(hotel)) throw HotelFailure.providerDeactivated(String(hotelId));
-
-    const nights = assertStayDates(input.checkIn, input.checkOut, this.timezone.dateInZone(now, hotel.timeZone));
     if (input.rooms.length === 0) throw HotelFailure.validation('rooms', 'must contain at least one room');
-
     const roomIds = input.rooms.map((room, i) => parseObjectId(room.roomId, `rooms[${i}].roomId`));
-    const found = await this.rooms.find({ _id: { $in: roomIds }, hotelId }).lean<RoomRecord[]>();
-    const byId = new Map(found.map((room) => [String(room._id), room]));
-    const missing = roomIds.filter((id) => !byId.has(String(id)));
-    if (missing.length > 0) throw HotelFailure.roomUnavailable(missing.map(String));
 
-    assertGuestsFit(
-      input.rooms.map((room, i) => ({
-        roomId: String(roomIds[i]),
-        adults: room.adults,
-        childAges: room.childAges,
-        maxOccupancy: byId.get(String(roomIds[i]))!.maxOccupancy,
-      })),
-    );
+    const { booking, hotel } = await this.transactions.run(async (session) => {
+      const hotelDoc = await this.hotels.findById(hotelId).session(session).lean<HotelRecord>();
+      if (!hotelDoc) throw HotelFailure.notFound('Hotel');
+      if (!isHotelActive(hotelDoc)) throw HotelFailure.providerDeactivated(String(hotelId));
 
-    // HTL-16: price snapshot per room at booking time; the total is never sent by the client.
-    const bookedRooms = input.rooms.map((room, i) => {
-      const stored = byId.get(String(roomIds[i]))!;
-      return {
-        roomId: stored._id,
-        roomNumber: stored.roomNumber,
-        pricePerNightMinor: stored.pricePerNightMinor,
-        nights: nights.length,
-        guests: { adults: room.adults, children: room.childAges.length },
-        subtotalMinor: nights.length * stored.pricePerNightMinor,
-      };
-    });
+      const nights = assertStayDates(
+        input.checkIn,
+        input.checkOut,
+        this.timezone.dateInZone(now, hotelDoc.timeZone),
+      );
 
-    const booking = await this.transactions.run(async (session) => {
+      const found = await this.rooms.find({ _id: { $in: roomIds }, hotelId }).session(session).lean<RoomRecord[]>();
+      const byId = new Map(found.map((room) => [String(room._id), room]));
+      const missing = roomIds.filter((id) => !byId.has(String(id)));
+      if (missing.length > 0) throw HotelFailure.roomUnavailable(missing.map(String));
+
+      assertGuestsFit(
+        input.rooms.map((room, i) => ({
+          roomId: String(roomIds[i]),
+          adults: room.adults,
+          childAges: room.childAges,
+          maxOccupancy: byId.get(String(roomIds[i]))!.maxOccupancy,
+        })),
+      );
+
+      // HTL-16: price snapshot per room at booking time; the total is never sent by the client.
+      const bookedRooms = input.rooms.map((room, i) => {
+        const stored = byId.get(String(roomIds[i]))!;
+        return {
+          roomId: stored._id,
+          roomNumber: stored.roomNumber,
+          pricePerNightMinor: stored.pricePerNightMinor,
+          nights: nights.length,
+          guests: { adults: room.adults, children: room.childAges.length },
+          subtotalMinor: nights.length * stored.pricePerNightMinor,
+        };
+      });
+
       const [created] = await this.bookings.create(
         [
           {
@@ -129,7 +134,7 @@ export class HotelBookingService {
         bookedRooms.map((room) => ({ roomId: room.roomId, from: input.checkIn, to: input.checkOut })),
         session,
       );
-      return created.toObject() as StoredBooking;
+      return { booking: created.toObject() as StoredBooking, hotel: hotelDoc };
     });
     return toBookingView(booking, hotel);
   }
@@ -295,8 +300,12 @@ export class HotelBookingService {
 
     // Only now, after commit, does the refund reach Stripe: the transaction above can be re-run whole.
     if (booking.cancellation?.refundId) await this.issueRefundSafely(booking.cancellation.refundId);
+    const refundStatus =
+      booking.cancellation?.refundId && this.payments.getRefundStatus
+        ? await this.payments.getRefundStatus(booking.cancellation.refundId)
+        : undefined;
     await this.notifySafely(booking.userId, 'booking_cancelled', booking, quote.refundMinor);
-    return { booking: toBookingView(booking, hotel), refund: quote };
+    return { booking: toBookingView(booking, hotel, refundStatus), refund: quote };
   }
 
   /** The cancellation is committed; a Stripe failure leaves the refund row pending for P7's reconcile. */
@@ -326,12 +335,19 @@ export class HotelBookingService {
       .lean<HotelRecord[]>();
     const hotelById = new Map(hotels.map((hotel) => [String(hotel._id), hotel]));
 
-    let completed = 0;
-    for (const booking of candidates) {
-      const hotel = hotelById.get(String(booking.hotelId));
-      if (hotel && (await this.completeIfFinished(booking, hotel, now, null))) completed++;
-    }
-    return completed;
+    const dueIds = candidates
+      .filter((booking) => {
+        const hotel = hotelById.get(String(booking.hotelId));
+        return hotel !== undefined && isCompletable(booking, hotelClock(hotel, booking), now, this.timezone);
+      })
+      .map((booking) => booking._id);
+    if (dueIds.length === 0) return 0;
+
+    const result = await this.bookings.updateMany(
+      { _id: { $in: dueIds }, status: 'confirmed' },
+      { $set: { status: 'completed', completedAt: now } },
+    );
+    return result.modifiedCount;
   }
 
   /**

@@ -1,3 +1,4 @@
+import { TimezoneService } from '../timezone/timezone.service';
 import { PdfWriter } from './pdf-writer';
 
 /**
@@ -76,10 +77,16 @@ export interface ItineraryPdfInput {
 export class PdfDocumentService {
   private readonly money: MinorUnitFormatter;
   private readonly platformCurrency: string;
+  private readonly timezone: TimezoneService;
 
-  constructor(money: MinorUnitFormatter, platformCurrency: string) {
+  constructor(
+    money: MinorUnitFormatter,
+    platformCurrency: string,
+    timezone: TimezoneService = new TimezoneService(),
+  ) {
     this.money = money;
     this.platformCurrency = platformCurrency;
+    this.timezone = timezone;
   }
 
   /** FLT-23: the downloadable e-ticket, issued at confirmation. */
@@ -110,8 +117,8 @@ export class PdfDocumentService {
     for (const [index, segment] of booking.segments.entries()) {
       writer.text(`Segment ${index + 1}: ${segment.airlineName} ${segment.flightNumber}, ${humanise(segment.cabinClass)}`);
       writer.text(
-        `${segment.departureAirport} ${formatInstant(segment.departureUtc)} ${segment.departureTimeZone} -> ` +
-          `${segment.arrivalAirport} ${formatInstant(segment.arrivalUtc)} ${segment.arrivalTimeZone}`,
+        `${segment.departureAirport} ${this.formatLocalInstant(segment.departureUtc, segment.departureTimeZone)} -> ` +
+          `${segment.arrivalAirport} ${this.formatLocalInstant(segment.arrivalUtc, segment.arrivalTimeZone)}`,
         { indent: 12 },
       );
       writer.text(`Fare ${this.money.format(segment.priceMinor, this.platformCurrency)}`, { indent: 12 });
@@ -167,19 +174,24 @@ export class PdfDocumentService {
 
     return writer.toBuffer();
   }
+
+  /** Formats a UTC instant into local wall-clock time at the airport's IANA zone (GEN-06). */
+  private formatLocalInstant(isoUtc: string, timeZone: string): string {
+    const parsed = new Date(isoUtc);
+    if (Number.isNaN(parsed.getTime())) {
+      return isoUtc;
+    }
+    try {
+      const parts = this.timezone.localPartsAt(parsed, timeZone);
+      return `${parts.local.replace('T', ' ')} ${parts.timeZone}`;
+    } catch {
+      return `${parsed.toISOString().slice(0, 10)} ${parsed.toISOString().slice(11, 16)}Z ${timeZone}`;
+    }
+  }
 }
 
 /** `pending_payment` reads as `Pending payment` on paper. */
 function humanise(value: string): string {
   const words = value.replace(/_/g, ' ').trim();
   return words.charAt(0).toUpperCase() + words.slice(1);
-}
-
-/** `2026-12-01T08:30:00.000Z` reads as `2026-12-01 08:30Z`; the zone is printed beside it. */
-function formatInstant(isoUtc: string): string {
-  const parsed = new Date(isoUtc);
-  if (Number.isNaN(parsed.getTime())) {
-    return isoUtc;
-  }
-  return `${parsed.toISOString().slice(0, 10)} ${parsed.toISOString().slice(11, 16)}Z`;
 }

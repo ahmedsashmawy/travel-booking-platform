@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { FilterQuery, Model, Types } from 'mongoose';
 
+import { buildDateRangeFilter } from '../../common/dates/date-range';
 import { Paginated, paginate } from '../../common/pagination/pagination';
 import { AuditLog } from '../../database/schemas/audit-log.schema';
 import { AuditLogQueryDto } from './dto/audit.dto';
@@ -20,14 +21,8 @@ export class AuditService {
     if (query.action) filter.action = query.action;
     if (query.targetType) filter.targetType = query.targetType;
 
-    const from = query.from ? new Date(query.from) : undefined;
-    const to = query.to ? new Date(query.to) : undefined;
-    if (from || to) {
-      filter.createdAt = {
-        ...(from ? { $gte: from } : {}),
-        ...(to ? { $lte: to } : {}),
-      };
-    }
+    const createdAt = buildDateRangeFilter(query.from, query.to);
+    if (createdAt) filter.createdAt = createdAt;
 
     const page = await paginate<AuditLog>(this.logs, filter, query.page, { createdAt: -1 });
     return {

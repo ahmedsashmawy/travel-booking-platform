@@ -9,7 +9,7 @@ Milestone 1 of Software Project I (Winter 2026): a NestJS + MongoDB backend for 
 | M2 — frontend | Friday 11/12/2026 |
 | Scope | 104 mandatory requirements (169 points), 11 bonus (21 points), 141 routes |
 
-**State:** the platform skeleton, the six shared primitives, the CSV seed, session/cookie auth, the users endpoints and the reference endpoints are implemented on `feature/ACC-01-platform-auth`; the flight, hotel, payment and itinerary lanes add their modules on top of the primitives.
+**State:** Milestone 1 backend implementation is complete on `main`, covering auth & accounts, reference & FX, airlines & flight catalog, flight search/bookings/e-tickets, hotels/rooms & bookings/reviews, Stripe payments/policies/refunds, blog, itineraries/budgets, media, notifications, moderation/reports, admin analytics, idempotent demo seeding, and exported OpenAPI documentation (`docs/api/openapi.json`).
 
 ## Where the truth lives
 
@@ -90,7 +90,7 @@ All 26 live in `.env.example`. Fill the blanks before the first run.
 | Seed images | `http://localhost:3000/uploads/seed` |
 | Stripe webhook | `http://localhost:3000/api/payments/webhook` (public, signature-authenticated) |
 
-`npm run seed` is idempotent. Today it creates the four reference collections (8 data rows each, the CSV key kept as a string `_id`, the airport `time_zone` the only source of IANA zones) and the admin from `SEED_ADMIN_*`. The seeded admin's email is `SEED_ADMIN_EMAIL` and its password is the `SEED_ADMIN_PASSWORD` you set in `backend/.env`; the script prints the email and whether it created or kept the account, never the password. Each other lane extends the seed with its own demo rows (hotel and moderator, flights and a full cabin, a past Completed stay, payments) under the same upsert-by-key rule, so `PLAN.md` §13's demo data arrives without a second script. The committed CSVs are a sample — the run reads UTF-8, strips BOM and CR, and expects non-ASCII names.
+`npm run seed` is idempotent: it upserts the four reference collections (8 data rows each from `backend/seed/data/`), ensures the admin from `SEED_ADMIN_*`, seeds the demo airline (`EgyptAir`, `MS`) and upcoming flights (`MS801`, `MS802` `CAI -> JFK`), the demo hotel (`Nile View Hotel`) and moderator (`hotel.moderator@travel.local`), and two demo hotel bookings for `hotel.guest@travel.local` (`HB-DEM00001` confirmed with its payment record and `HB-DEM00002` completed with a review). Generated demo passwords for the hotel moderator and demo guest are printed once when first created; pass `npm run seed -- --reset-admin` to reset the admin password from `backend/.env`.
 
 Smoke test in Swagger: log in as the admin (two httpOnly cookies), `GET /api/auth/me` returns the role, `/api/airports` carries the IANA zone, `/api/reference/currencies` matches `Countries.csv`, `/api/flights/search` returns priced cabins. A 401 on the second call means the cookie is not being sent: same host and port, and check `CORS_ORIGIN`.
 
@@ -106,7 +106,7 @@ npm run e2e:vertical
 
 The e2e suites boot the real application (`configureApp`: guard, cookies, indexes, error filter, Swagger) and default to an **in-memory single-node replica set**, so transactions work and the shared Atlas database is never touched. Set `E2E_MONGODB_URI` to a disposable cluster if you prefer a network database; the harness refuses any database whose name does not end in `_e2e` and clears collections with `deleteMany` so `readWrite` permissions suffice.
 
-`npm run e2e:vertical` is the Gate B command: nine specs on a fresh `travel_e2e` database with `ENABLE_SCHEDULER=false`, the webhook signed with Stripe's test helper so it never needs `stripe listen`. Spec 1 (register, then login sets httpOnly cookies) is in place; the other eight are owned by P4, P6 and P7 (`backend/test/vertical/README.md`). In order: cookies → one-way search → hold 3 seats → 21 parallel holds on 5 seats yields 5 → book, then PaymentIntent → webhook confirms → `available = capacity − booked − held` → payment before policy acceptance refused → cancel refunds per tier. The summary goes into the Gate B issue. Full suite: `PLAN.md` §9.
+`npm run e2e:vertical` is the vertical integration suite running against a fresh `travel_e2e` database with `ENABLE_SCHEDULER=false` and locally signed Stripe webhooks (no `stripe listen` required): auth cookies → flight search → hold seats → concurrent holds race → hold/completion/PaymentIntent → webhook confirmation → seat counter invariant (`available + booked + held = capacity`) → policy-acceptance gate → tiered cancellation refunds → full flight booking lifecycle.
 
 ## Working on it
 
@@ -161,7 +161,7 @@ backend/              NestJS application (code lands at Gate A)
   seed/images/        committed seed images, served from /uploads/seed
 frontend/             Milestone 2 placeholder
 docs/
-  api/                endpoints.csv; openapi.json exported here 19/11
+  api/                endpoints.csv and exported openapi.json
   plan/               one file per member, derived from PLAN.md
   adr/                seven decisions
   design/             module interfaces

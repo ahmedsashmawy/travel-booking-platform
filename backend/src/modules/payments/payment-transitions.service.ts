@@ -7,6 +7,9 @@ import { TransactionRunner } from '../../common/transactions/transaction-runner.
 import {
   Payment,
   PaymentDocument,
+  Refund,
+  RefundDocument,
+  RefundStatus,
   WebhookEvent,
   WebhookEventDocument,
   WebhookOutcome,
@@ -23,23 +26,22 @@ export type TransitionOutcome = 'applied' | 'moved';
 const PAYMENT_EVENT_STATUS: Readonly<Record<string, 'succeeded' | 'failed'>> = Object.freeze({
   'payment_intent.succeeded': 'succeeded',
   'payment_intent.payment_failed': 'failed',
+  'payment_intent.canceled': 'failed',
 });
 
-/**
- * docs/design/modules.md 6 — the payments transitions module.
- *
- * Two entry points, one conditional update. `applyEvent` owns the transaction
- * because duplicate detection depends on the unique `stripeEventId` index
- * aborting it; `apply` is the in-transaction half and is what tests call with
- * a session. A replayed event throws out of `apply` and reads as `duplicate`
- * on the way out — never as a read-then-insert.
- */
+const REFUND_EVENT_STATUS: Readonly<Record<string, RefundStatus>> = Object.freeze({
+  succeeded: 'refunded',
+  failed: 'failed',
+  canceled: 'failed',
+});
+
 @Injectable()
 export class PaymentTransitionsService {
   constructor(
     private readonly runner: TransactionRunner,
     @Inject(BOOKINGS) private readonly bookings: BookingsPort,
     @InjectModel(Payment.name) private readonly payments: Model<PaymentDocument>,
+    @InjectModel(Refund.name) private readonly refunds: Model<RefundDocument>,
     @InjectModel(WebhookEvent.name) private readonly events: Model<WebhookEventDocument>,
     private readonly notifications: NotificationWriter,
   ) {}
@@ -68,9 +70,36 @@ export class PaymentTransitionsService {
 
     let outcome: WebhookOutcome = 'ignored';
 
-    if (payment) {
+    if (event.type === 'refund.updated' || event.type === 'refund.failed') {
+      const nextRefundStatus = event.type === 'refund.failed'
+        ? 'failed'
+        : event.data.object.status
+          ? REFUND_EVENT_STATUS[event.data.object.status]
+          : undefined;
+      if (nextRefundStatus && event.data.object.id) {
+        const res = await this.refunds.updateOne(
+          { stripeRefundId: event.data.object.id },
+          { $set: { status: nextRefundStatus } },
+          { session },
+        );
+        if (res.modifiedCount === 1) outcome = 'applied';
+      }
+    } else if (payment) {
       const status = PAYMENT_EVENT_STATUS[event.type];
-      if (status) {
+      const amountMatches =
+        event.data.object.amount === undefined || event.data.object.amount === payment.amountMinor;
+      const currencyMatches =
+        event.data.object.currency === undefined ||
+        event.data.object.currency.toUpperCase() === payment.currency.toUpperCase();
+
+      if (status === 'succeeded' && (!amountMatches || !currencyMatches)) {
+        await this.payments.updateOne(
+          { _id: payment._id, status: { $ne: 'succeeded' } },
+          { $set: { status: 'failed' } },
+          { session },
+        );
+        outcome = 'moved';
+      } else if (status) {
         // Succeeded is terminal: an out-of-order `payment_failed` must not undo
         // a confirmation that already committed.
         await this.payments.updateOne(
@@ -78,15 +107,16 @@ export class PaymentTransitionsService {
           { $set: { status } },
           { session },
         );
-      }
-
-      if (status === 'succeeded') {
-        const moved = await this.transition(
-          { type: payment.bookingType, id: String(payment.bookingId) },
-          'confirmed',
-          session,
-        );
-        outcome = moved === 'applied' ? 'applied' : 'moved';
+        if (status === 'succeeded' && payment.purpose === 'booking') {
+          const moved = await this.transition(
+            { type: payment.bookingType, id: String(payment.bookingId) },
+            'confirmed',
+            session,
+          );
+          outcome = moved === 'applied' ? 'applied' : 'moved';
+        } else if (status === 'succeeded') {
+          outcome = 'applied';
+        }
       }
     }
 

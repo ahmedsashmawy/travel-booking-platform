@@ -58,10 +58,12 @@ export class MediaService {
         { field: 'file', issue: 'is required' },
       ]);
     }
+    const maxMb = this.config.get<number>('MAX_UPLOAD_MB');
+    const maxBytes = typeof maxMb === 'number' && maxMb > 0 ? maxMb * 1024 * 1024 : MAX_MEDIA_BYTES;
     const sizeBytes = file.size || file.buffer.length;
-    if (sizeBytes > MAX_MEDIA_BYTES || file.buffer.length > MAX_MEDIA_BYTES) {
-      throw new AppError('UPLOAD_REJECTED', 'Images must be 5 MB or smaller.', [
-        { field: 'file', issue: 'must be 5 MB or smaller', limitBytes: MAX_MEDIA_BYTES },
+    if (sizeBytes > maxBytes || file.buffer.length > maxBytes) {
+      throw new AppError('UPLOAD_REJECTED', `Images must be ${Math.round(maxBytes / (1024 * 1024))} MB or smaller.`, [
+        { field: 'file', issue: `must be ${Math.round(maxBytes / (1024 * 1024))} MB or smaller`, limitBytes: maxBytes },
       ]);
     }
     const kind = detectImageKind(file.buffer);
