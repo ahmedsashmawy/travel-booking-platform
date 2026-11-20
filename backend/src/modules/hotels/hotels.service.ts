@@ -10,6 +10,8 @@ import {
   RoomDocument,
 } from '../../database/schemas/hotel-catalog.schema';
 import { Airport, City, Country } from '../../database/schemas/reference.schemas';
+import { MediaService, StoredMedia } from '../media/media.service';
+import type { UploadedMediaFile } from '../media/media.types';
 import { isCalendarDate, nightCount } from './date-ranges';
 import { HotelAccessService } from './hotel-access.service';
 import { assertValidTiers, sortTiers } from './hotel-policy';
@@ -43,8 +45,9 @@ export interface HotelPoliciesView {
 /**
  * The hotel profile and its policies (P5): HTL-01, HTL-02, HTL-09, HTL-10.
  *
- * `photos` is never written here: the image routes own it (GEN-08), so the magic-byte
- * and five-image rules live in exactly one place. `isActive` is the admin's (ACC-15).
+ * `photos` is written only by the image routes (GEN-08) and only as a mirror of P2's
+ * media rows (`MediaService.urlsFor`), so the magic-byte, 5 MB and five-image rules
+ * live in exactly one place. `isActive` is the admin's (ACC-15).
  */
 @Injectable()
 export class HotelsService {
@@ -56,6 +59,7 @@ export class HotelsService {
     @InjectModel('Airport') private readonly airports: Model<Airport>,
     private readonly access: HotelAccessService,
     @Inject(ROOM_OCCUPANCY) private readonly occupancy: RoomOccupancyPort,
+    private readonly media: MediaService,
   ) {}
 
   /**
@@ -177,6 +181,42 @@ export class HotelsService {
       })),
       policyVersion: hotel.policyVersion,
     };
+  }
+
+  /**
+   * GEN-08 / HTL-01: the owning moderator attaches a photo. Validation, the 5 MB cap,
+   * the five-per-hotel cap and the file are all P2's `MediaService`; this lane only
+   * checks ownership (404 before 403, so nothing is written for someone else's hotel)
+   * and mirrors the media rows onto `photos`, which the public details page shows.
+   */
+  async addImage(
+    id: string,
+    file: UploadedMediaFile | undefined,
+    auth: AuthContext,
+  ): Promise<{ image: StoredMedia; photos: string[] }> {
+    const hotel = await this.access.requireOwnedHotel(id, auth);
+    const image = await this.media.store(file, 'hotel', hotel._id);
+    const photos = await this.mirrorPhotos(hotel);
+    return { image, photos };
+  }
+
+  /** GEN-08: the media row and its file go together; another hotel's image id is 404. */
+  async removeImage(
+    id: string,
+    imageId: string,
+    auth: AuthContext,
+  ): Promise<{ deleted: true; photos: string[] }> {
+    const hotel = await this.access.requireOwnedHotel(id, auth);
+    await this.media.remove('hotel', hotel._id, imageId);
+    const photos = await this.mirrorPhotos(hotel);
+    return { deleted: true, photos };
+  }
+
+  /** The media rows are the source of truth; `photos` is the same list, in upload order. */
+  private async mirrorPhotos(hotel: HotelDocument): Promise<string[]> {
+    const photos = await this.media.urlsFor('hotel', hotel._id);
+    await this.hotels.updateOne({ _id: hotel._id }, { $set: { photos } }).exec();
+    return photos;
   }
 
   /** The city must exist and sit in the stated country (GEN-12 reference data). */

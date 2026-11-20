@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common';
+import { Module, forwardRef } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 
 import { HotelsModule } from '../modules/hotels/hotels.module';
@@ -23,9 +23,8 @@ import { HotelSearchService } from './search/hotel-search.service';
  * Lane P6: hotel search, booking, room inventory and reviews.
  *
  * P5's HotelsModule supplies the Hotel, Room and User models and HotelAccessService
- * (moderator binding, HTL-22/26). It does not import this module, so there is no
- * cycle. If P5 later binds ROOM_OCCUPANCY to the exported RoomOccupancyAdapter by
- * importing this module, both sides need forwardRef.
+ * (moderator binding, HTL-22/26). HotelsModule imports this module back to bind its
+ * ROOM_OCCUPANCY port to the exported RoomOccupancyAdapter, so both sides use forwardRef.
  *
  * TransactionRunner, TimezoneService and JobLeaseService come from the global CommonModule.
  */
@@ -36,7 +35,7 @@ import { HotelSearchService } from './search/hotel-search.service';
       { name: ROOM_NIGHT_MODEL, schema: RoomNightSchema },
       { name: REVIEW_MODEL, schema: ReviewSchema },
     ]),
-    HotelsModule,
+    forwardRef(() => HotelsModule),
     NotificationsModule,
   ],
   // HotelSearchController first: its literal `hotels/search` must not reach a `hotels/:id` route.
