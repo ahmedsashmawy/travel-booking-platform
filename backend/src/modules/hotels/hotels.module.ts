@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common';
+import { Module, forwardRef } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import {
   Hotel,
@@ -12,7 +12,8 @@ import {
   CountrySchema,
 } from '../../database/schemas/reference.schemas';
 import { User, UserSchema } from '../../database/schemas/user.schema';
-import { LocalRoomOccupancyAdapter } from './adapters/local-room-occupancy.adapter';
+import { HotelBookingsModule } from '../../hotel-bookings/hotel-bookings.module';
+import { RoomOccupancyAdapter } from '../../hotel-bookings/inventory/room-occupancy.adapter';
 import { HotelAccessService } from './hotel-access.service';
 import { HotelsController } from './hotels.controller';
 import { HotelsService } from './hotels.service';
@@ -25,8 +26,9 @@ import { RoomsService } from './rooms.service';
  *
  * It registers and exports the `Hotel` and `Room` models under those names, which is
  * what P6's booking lane injects (HOTEL_MODEL, ROOM_MODEL). `ROOM_OCCUPANCY` is the one
- * seam to P6's inventory: it is bound to a local read-only adapter until P6's
- * `RoomInventoryService` lands, then rebound with a single provider line.
+ * seam to P6's inventory and is bound to P6's exported `RoomOccupancyAdapter`, so the
+ * catalog and the booking lane share one definition of "occupied" (HTL-02, HTL-05/06,
+ * HTL-08). The two modules import each other, hence `forwardRef` on both sides.
  */
 @Module({
   imports: [
@@ -38,13 +40,14 @@ import { RoomsService } from './rooms.service';
       { name: 'City', schema: CitySchema },
       { name: 'Airport', schema: AirportSchema },
     ]),
+    forwardRef(() => HotelBookingsModule),
   ],
   controllers: [HotelsController],
   providers: [
     HotelsService,
     RoomsService,
     HotelAccessService,
-    { provide: ROOM_OCCUPANCY, useClass: LocalRoomOccupancyAdapter },
+    { provide: ROOM_OCCUPANCY, useExisting: RoomOccupancyAdapter },
   ],
   exports: [MongooseModule, HotelsService, RoomsService, HotelAccessService, ROOM_OCCUPANCY],
 })

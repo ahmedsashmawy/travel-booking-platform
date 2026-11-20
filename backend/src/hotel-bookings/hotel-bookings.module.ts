@@ -24,9 +24,9 @@ import { HotelSearchService } from './search/hotel-search.service';
  * Lane P6: hotel search, booking, room inventory and reviews.
  *
  * P5's HotelsModule supplies the Hotel, Room and User models and HotelAccessService
- * (moderator binding, HTL-22/26). It does not import this module, so there is no
- * cycle there. P7's PaymentsModule imports this lane to confirm hotel inventory
- * from its webhook, so both sides of that import use forwardRef.
+ * (moderator binding, HTL-22/26). HotelsModule imports this module back to bind its
+ * ROOM_OCCUPANCY port to the exported RoomOccupancyAdapter, and P7's PaymentsModule
+ * imports this lane to confirm hotel inventory from its webhook, so both cycles use forwardRef.
  *
  * TransactionRunner, TimezoneService and JobLeaseService come from the global CommonModule.
  */
@@ -37,7 +37,7 @@ import { HotelSearchService } from './search/hotel-search.service';
       { name: ROOM_NIGHT_MODEL, schema: RoomNightSchema },
       { name: REVIEW_MODEL, schema: ReviewSchema },
     ]),
-    HotelsModule,
+    forwardRef(() => HotelsModule),
     NotificationsModule,
     forwardRef(() => PaymentsModule),
   ],

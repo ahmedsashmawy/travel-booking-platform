@@ -9,9 +9,8 @@ import type { ClientSession, Types } from 'mongoose';
  *  - HTL-05 / HTL-06: a block, a deactivation or a shrunken window may not touch an
  *    occupied night.
  *
- * Everything goes through this seam. `LocalRoomOccupancyAdapter` is the interim
- * binding until P6's `RoomInventoryService` exposes the same two reads; swapping it is
- * one provider in `HotelsModule`.
+ * Everything goes through this seam, bound in `HotelsModule` to P6's
+ * `RoomOccupancyAdapter`, which delegates to `RoomInventoryService`.
  */
 export const ROOM_OCCUPANCY = Symbol('ROOM_OCCUPANCY');
 

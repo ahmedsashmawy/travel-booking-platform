@@ -1,7 +1,21 @@
-import { Body, Controller, Delete, Get, Param, Patch, Post, Put, Query } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Param,
+  Patch,
+  Post,
+  Put,
+  Query,
+  UploadedFile,
+  UseInterceptors,
+} from '@nestjs/common';
 import {
   ApiBadRequestResponse,
+  ApiBody,
   ApiConflictResponse,
+  ApiConsumes,
   ApiCookieAuth,
   ApiCreatedResponse,
   ApiForbiddenResponse,
@@ -13,6 +27,8 @@ import {
 import { CurrentAuth, Public, Roles } from '../../common/auth/auth.decorators';
 import type { AuthContext } from '../../common/auth/auth.decorators';
 import { ParseObjectIdPipe } from '../../common/validation/parse-object-id.pipe';
+import { MediaUpload } from '../media/media.module';
+import type { UploadedMediaFile } from '../media/media.types';
 import {
   CreateHotelDto,
   HotelDetailQueryDto,
@@ -39,8 +55,9 @@ import { RoomsService } from './rooms.service';
  * hotel-bookings module in `AppModule`. `hotels/:id/rooms/available` (P6, GET) never
  * clashes with the `rooms/:roomId` routes here, which are PATCH and DELETE.
  *
- * `POST` and `DELETE /api/hotels/:id/images` (GEN-08) are P2's routes in this controller's
- * namespace: they call `MediaService` and own `photos`, and arrive with P2's media module.
+ * `POST` and `DELETE /api/hotels/:id/images` (GEN-08) live here because the hotel is this
+ * lane's subresource, but the rules are P2's: they call `MediaService` and add no
+ * validation of their own; `photos` mirrors the media rows.
  */
 @ApiTags('Hotels')
 @Controller('hotels')
@@ -103,6 +120,51 @@ export class HotelsController {
     @CurrentAuth() auth: AuthContext,
   ) {
     return this.hotels.setPolicies(id, dto, auth);
+  }
+
+  @Post(':id/images')
+  @Roles('moderator')
+  @ApiCookieAuth('access')
+  @UseInterceptors(MediaUpload())
+  @ApiConsumes('multipart/form-data')
+  @ApiBody({
+    description: 'One JPEG or PNG, at most 5 MB; at most 5 images per hotel (GEN-08).',
+    schema: {
+      type: 'object',
+      required: ['file'],
+      properties: { file: { type: 'string', format: 'binary' } },
+    },
+  })
+  @ApiOperation({
+    summary: 'HTL-01 / GEN-08: attach a photo to your own hotel (owning moderator)',
+    description:
+      "Validation, the 5 MB cap, the five-per-hotel cap and the file belong to P2's MediaService. Returns the stored image (its `_id` is what DELETE takes) and the hotel's `photos`.",
+  })
+  @ApiCreatedResponse({ description: '`{ image, photos }`.' })
+  @ApiBadRequestResponse({ description: 'UPLOAD_REJECTED (no file, not JPEG or PNG, over 5 MB, already 5 photos)' })
+  @ApiForbiddenResponse({ description: 'FORBIDDEN (not the owning moderator)' })
+  @ApiNotFoundResponse({ description: 'NOT_FOUND (unknown hotel)' })
+  uploadImage(
+    @Param('id', ParseObjectIdPipe) id: string,
+    @UploadedFile() file: UploadedMediaFile | undefined,
+    @CurrentAuth() auth: AuthContext,
+  ) {
+    return this.hotels.addImage(id, file, auth);
+  }
+
+  @Delete(':id/images/:imageId')
+  @Roles('moderator')
+  @ApiCookieAuth('access')
+  @ApiOperation({ summary: 'HTL-01 / GEN-08: remove a photo from your own hotel (owning moderator)' })
+  @ApiOkResponse({ description: '`{ deleted: true, photos }`. The media row and its file go together.' })
+  @ApiForbiddenResponse({ description: 'FORBIDDEN (not the owning moderator)' })
+  @ApiNotFoundResponse({ description: "NOT_FOUND (unknown hotel, or an image that is not this hotel's)" })
+  removeImage(
+    @Param('id', ParseObjectIdPipe) id: string,
+    @Param('imageId', ParseObjectIdPipe) imageId: string,
+    @CurrentAuth() auth: AuthContext,
+  ) {
+    return this.hotels.removeImage(id, imageId, auth);
   }
 
   @Get(':id/availability')
