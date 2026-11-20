@@ -1,10 +1,17 @@
 import { Types } from 'mongoose';
+import Stripe from 'stripe';
+import request from 'supertest';
 
 import { HotelBookingService } from '../../../src/hotel-bookings/booking/hotel-booking.service';
 import { RoomOccupancyAdapter } from '../../../src/hotel-bookings/inventory/room-occupancy.adapter';
 import { ROOM_OCCUPANCY, RoomOccupancyPort } from '../../../src/modules/hotels/ports/room-occupancy.port';
 import { Agent, Harness, createHarness, newAgent, registerUser, resetDatabase } from '../harness';
 import { dates, day, insertNights, seedHotel, seedHotelReference, seedRoom } from '../hotel-fixtures';
+
+// HTL-21: a real P7 payment, confirmed by a locally signed Stripe webhook.
+process.env.STRIPE_WEBHOOK_SECRET = process.env.STRIPE_WEBHOOK_SECRET || 'whsec_hotel_http_e2e';
+delete process.env.STRIPE_SECRET_KEY;
+const stripe = new Stripe('sk_test_dummy');
 
 /**
  * Lane P6 through HTTP: the real app, P1's session cookies and P5's catalog routes
@@ -57,6 +64,53 @@ describe('Hotel booking lane over HTTP (HTL-11..HTL-26)', () => {
     const held = await guest.post('/api/hotel-bookings').send(holdBody(hotelId, roomIds, checkIn, checkOut)).expect(201);
     const confirmed = await bookingService.confirmAfterPayment(held.body.id, new Types.ObjectId());
     return confirmed;
+  }
+
+  /** Accept policies, create a PaymentIntent and confirm it with a signed webhook. */
+  async function payForBooking(guest: Agent, bookingId: string) {
+    const policies = await guest.get(`/api/bookings/hotel/${bookingId}/policies`).expect(200);
+    await guest
+      .post(`/api/bookings/hotel/${bookingId}/accept-policies`)
+      .send({ policyVersion: policies.body.policyVersion })
+      .expect(201);
+
+    const created = await guest
+      .post('/api/payments')
+      .send({ bookingType: 'hotel', bookingId })
+      .expect(201);
+    const payment = await harness.connection
+      .collection('payments')
+      .findOne({ _id: new Types.ObjectId(created.body.paymentId) });
+    if (!payment) throw new Error('The intent row was not stored.');
+
+    const payload = JSON.stringify({
+      id: `evt_hotel_${bookingId}`,
+      object: 'event',
+      type: 'payment_intent.succeeded',
+      data: {
+        object: {
+          id: payment.stripePaymentIntentId,
+          object: 'payment_intent',
+          status: 'succeeded',
+          amount: payment.amountMinor,
+          currency: payment.currency.toLowerCase(),
+        },
+      },
+    });
+    await request(harness.server)
+      .post('/api/payments/webhook')
+      .set('Content-Type', 'application/json')
+      .set(
+        'stripe-signature',
+        stripe.webhooks.generateTestHeaderString({
+          payload,
+          secret: process.env.STRIPE_WEBHOOK_SECRET as string,
+        }),
+      )
+      .send(payload)
+      .expect(200);
+
+    return { paymentId: String(payment._id), intentId: String(payment.stripePaymentIntentId), amountMinor: payment.amountMinor };
   }
 
   describe('routing (api-conventions.md 12)', () => {
@@ -247,16 +301,67 @@ describe('Hotel booking lane over HTTP (HTL-11..HTL-26)', () => {
       expect(await count('room_nights')).toBe(0);
     });
 
-    it('a cancellation that would refund money is a typed 409 until P7, and changes nothing (not a 500)', async () => {
+    it('a refundable cancellation without a successful payment is a typed 404 and changes nothing', async () => {
       const { hotelId, roomIds } = await hotelWithRooms([{}], [{ daysBefore: 0, refundPercent: 50 }]);
       const owner = await registerUser(harness);
       const booking = await confirmedBooking(owner.agent, hotelId, roomIds);
 
-      const res = await owner.agent.post(`/api/hotel-bookings/${booking.id}/cancel`).send({ confirm: true }).expect(409);
-      expect(res.body.error).toBe('VERSION_CONFLICT');
+      const res = await owner.agent.post(`/api/hotel-bookings/${booking.id}/cancel`).send({ confirm: true }).expect(404);
+      expect(res.body.error).toBe('NOT_FOUND');
       const after = await owner.agent.get(`/api/hotel-bookings/${booking.id}`).expect(200);
       expect(after.body.status).toBe('confirmed');
       expect(await count('room_nights')).toBe(2);
+      expect(await count('refunds')).toBe(0);
+    });
+
+    it('HTL-21: cancelling a paid booking records and sends the tiered Stripe refund', async () => {
+      const { hotelId, roomIds } = await hotelWithRooms([{}], [{ daysBefore: 0, refundPercent: 50 }]);
+      const owner = await registerUser(harness);
+      const held = await owner.agent
+        .post('/api/hotel-bookings')
+        .send(holdBody(hotelId, roomIds))
+        .expect(201);
+      const bookingId: string = held.body.id;
+      const { paymentId } = await payForBooking(owner.agent, bookingId);
+
+      const confirmed = await owner.agent.get(`/api/hotel-bookings/${bookingId}`).expect(200);
+      expect(confirmed.body.status).toBe('confirmed');
+      const totalMinor: number = confirmed.body.totalMinor;
+
+      const cancelled = await owner.agent
+        .post(`/api/hotel-bookings/${bookingId}/cancel`)
+        .send({ confirm: true })
+        .expect(200);
+      expect(cancelled.body.booking.status).toBe('cancelled');
+      expect(cancelled.body.refund).toMatchObject({ allowed: true, refundPercent: 50, refundMinor: Math.floor(totalMinor / 2) });
+      expect(await count('room_nights')).toBe(0);
+
+      const refunds = await harness.connection
+        .collection('refunds')
+        .find({ bookingId: new Types.ObjectId(bookingId) })
+        .toArray();
+      expect(refunds).toHaveLength(1);
+      expect(refunds[0]).toMatchObject({
+        paymentId: new Types.ObjectId(paymentId),
+        bookingType: 'hotel',
+        amountMinor: Math.floor(totalMinor / 2),
+        currency: 'USD',
+        status: 'refunded',
+        reason: 'hotel_booking_cancelled',
+      });
+      expect(refunds[0].stripeRefundId).toMatch(/^re_local_/);
+
+      const notifications = await harness.connection
+        .collection('notifications')
+        .find({ userId: new Types.ObjectId(owner.id), type: 'refund_issued' })
+        .toArray();
+      expect(notifications).toHaveLength(1);
+      expect(notifications[0].payload).toMatchObject({
+        bookingType: 'hotel',
+        bookingId,
+        amountMinor: Math.floor(totalMinor / 2),
+        status: 'refunded',
+      });
     });
   });
 

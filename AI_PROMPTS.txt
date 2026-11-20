@@ -791,3 +791,30 @@ P2's MediaService and P6's RoomOccupancyAdapter are both on develop. How do I ad
 
 How the output was used:
 The two routes are on HotelsController with P2's MediaUpload() interceptor and @Roles('moderator'); HotelsService.addImage and removeImage check ownership first through HotelAccessService.requireOwnedHotel (unknown hotel 404 before 403, so nothing is written for someone else's hotel), then call MediaService.store/remove with ownerType 'hotel' and mirror MediaService.urlsFor onto hotel.photos with one $set. Upload returns { image, photos } (the media _id is what DELETE takes) and delete returns { deleted: true, photos }; validation, the 5 MB cap, the five-per-hotel cap and the file are all MediaService's. HotelsModule imports forwardRef(() => HotelBookingsModule) and binds ROOM_OCCUPANCY with useExisting: RoomOccupancyAdapter, so the catalog and the booking lane share one instance and one definition of "occupied"; HotelBookingsModule's import of HotelsModule became forwardRef too, and LocalRoomOccupancyAdapter was deleted. AppModule still imports HotelBookingsModule first, so hotels/search keeps winning over hotels/:id. test/e2e/hotel-media-occupancy.e2e-spec.ts covers upload/mirror/public read, delete with file removal and re-delete 404, the five-photo cap, missing and non-image files, owner/admin/guest/unknown-hotel access, another hotel's image id, the provider binding, HTL-08 and HTL-02 through P6's inventory (booked, held, lapsed), and the search route order. npm run lint, npm run build, npm test (333) and npm run test:e2e (441) all pass.
+Student: Fares Yasser
+Related Requirement: HTL-20, HTL-23, HTL-24
+
+Prompt:
+Call seedHotelBookingsDemo from SeedService.run() right after seedHotelCatalog(), so the demo has a past completed stay to review, then check the seed is idempotent and run lint, build, unit and e2e tests.
+
+How the output was used:
+SeedService now injects the connection and calls seedHotelBookingsDemo after the hotel catalog seed. npm run seed was run twice against a throwaway in-memory MongoDB, never Atlas: the second run left both demo bookings unchanged, with 2 bookings, 4 booked room-nights, 1 review and the hotel rating at 5 from 1 review.
+Date: 2026-11-20
+Student: Deema
+Related Requirement: FLT-01, GEN-08
+
+Prompt:
+How do I add the airline logo upload to my existing FLT-01 profile controller without writing a second upload path: the multipart field named "file", P2's MediaUpload interceptor, MediaService.store(file, 'airline', airlineId) for the magic-byte check, the 5 MB cap and the one-logo cap, and the URL it returns saved on airline.logoUrl for the owning moderator only?
+
+How the output was used:
+Added POST /api/airlines/:id/logo behind @Roles('moderator') and the owning-airline check, injected the global MediaService into AirlinesService, and rolled the stored row back if the profile save fails. Documented the multipart body and the UPLOAD_REJECTED cases in Swagger, and extended test/e2e/airlines.e2e-spec.ts with the owning-moderator upload, the second-logo, wrong-type and missing-file refusals, the 401/403/404 paths and an on-disk check under a test-only UPLOAD_DIR.
+
+Date: 2026-11-20
+Student: Omar Abd El Hady
+Related Requirement: BLG-12, HTL-21
+
+Prompt:
+The author page still returns an empty publicItineraries list and hotel cancellation still uses P6's refund stand-in. How do I query P8's itineraries collection for a public, visible, newest-first page of ten, and bind P6's PAYMENTS_PORT to a P7 adapter that records a refund inside the cancel transaction, sends it to Stripe only after commit, and cancels the PaymentIntent when a hold lapses?
+
+How the output was used:
+BlogService.authorPage now projects public, non-hidden itineraries owned by the author with updatedAt descending and the shared page meta, and the e2e spec seeds public, private, hidden and foreign rows to check filtering, ordering and the second page. Added HotelPaymentsAdapter in P7 with createRefund, issueRefund and cancelPaymentIntent; RefundsService gained a session-scoped pending-refund write plus a post-commit Stripe send that is idempotent and notifies the owner. HotelBookingsModule binds PAYMENTS_PORT to the adapter through forwardRef with PaymentsModule, keeping the fake binding in unit tests. The hotel e2e spec pays a real booking through P7, confirms it with a locally signed webhook, cancels it through P6 and checks the tiered refund row, Stripe id and notification; an unpaid refundable booking now fails with NOT_FOUND and changes nothing. Build, lint, unit, e2e and vertical suites pass.

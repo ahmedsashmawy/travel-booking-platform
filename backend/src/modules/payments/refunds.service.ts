@@ -1,7 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model, Types } from 'mongoose';
+import { ClientSession, Model, Types } from 'mongoose';
 import { AppError } from '../../common/errors/app-error';
 import { UserRole } from '../../database/schemas/user.schema';
 import {
@@ -163,6 +163,92 @@ export class RefundsService {
       .findOne({ bookingId: new Types.ObjectId(bookingId) })
       .sort({ createdAt: -1 });
     return refund?.status;
+  }
+
+  /**
+   * P7's binding for P6's HTL-21 cancel: record the refund row inside the
+   * caller's transaction, without talking to Stripe. `issueRecorded` sends it
+   * once that transaction has committed. A booking paid before P7 has no row,
+   * so the cancellation is refused rather than promising money it cannot send.
+   */
+  async createForCancellation(
+    input: {
+      bookingId: Types.ObjectId;
+      paymentId?: Types.ObjectId;
+      amountMinor: number;
+      reason: string;
+    },
+    session: ClientSession,
+  ): Promise<{ refundId: Types.ObjectId }> {
+    const payment = input.paymentId
+      ? await this.payments.findById(input.paymentId).session(session)
+      : await this.payments
+          .findOne({ bookingType: 'hotel', bookingId: input.bookingId, status: 'succeeded' })
+          .sort({ createdAt: -1 })
+          .session(session);
+
+    if (
+      !payment ||
+      payment.status !== 'succeeded' ||
+      payment.bookingType !== 'hotel' ||
+      String(payment.bookingId) !== String(input.bookingId)
+    ) {
+      throw new AppError('NOT_FOUND', 'No successful payment to refund.');
+    }
+    assertPlatformCurrency(payment.currency, this.platformCurrency());
+
+    const existing = await this.refunds
+      .findOne({ bookingId: input.bookingId, reason: input.reason })
+      .session(session);
+    if (existing) return { refundId: existing._id };
+
+    const _id = new Types.ObjectId();
+    await this.refunds.create(
+      [
+        {
+          _id,
+          paymentId: payment._id,
+          bookingId: input.bookingId,
+          bookingType: payment.bookingType,
+          amountMinor: input.amountMinor,
+          currency: payment.currency,
+          // Unique placeholder until issueRecorded replaces it after commit.
+          stripeRefundId: `pending_${_id.toString()}`,
+          status: 'pending',
+          reason: input.reason,
+          createdAt: new Date(),
+        },
+      ],
+      { session },
+    );
+    return { refundId: _id };
+  }
+
+  /** The post-commit half of P6's cancel: send the recorded refund to Stripe. */
+  async issueRecorded(refundId: Types.ObjectId): Promise<void> {
+    const refund = await this.refunds.findById(refundId);
+    if (!refund) throw new AppError('NOT_FOUND', 'No refund with that id.');
+    // A retried cancel must not send the same refund twice.
+    if (refund.status !== 'pending') return;
+
+    const payment = await this.payments.findById(refund.paymentId);
+    if (!payment) throw new AppError('NOT_FOUND', 'No payment for that refund.');
+
+    const stripeRefund = await this.stripe.refund({
+      paymentIntentId: payment.stripePaymentIntentId,
+      amountMinor: refund.amountMinor,
+      reason: refund.reason,
+    });
+    refund.stripeRefundId = stripeRefund.id;
+    refund.status = refundStatus(stripeRefund);
+    await refund.save();
+
+    await this.notifications.notify(payment.userId, 'refund_issued', {
+      bookingType: refund.bookingType,
+      bookingId: String(refund.bookingId),
+      amountMinor: refund.amountMinor,
+      status: refund.status,
+    });
   }
 
   private async issue(input: {

@@ -42,9 +42,9 @@ import { STRIPE } from './ports/stripe.port';
     NotificationsModule,
     // The webhook confirms the booking and its inventory in one transaction, so
     // the two booking lanes' services are injected into LocalBookingsAdapter.
-    // FlightsModule imports this module for its refund port, hence forwardRef.
+    // Both lanes import this module for their refund port, hence forwardRef.
     forwardRef(() => FlightsModule),
-    HotelBookingsModule,
+    forwardRef(() => HotelBookingsModule),
   ],
   controllers: [PaymentsController, BookingPoliciesController, RefundsController],
   providers: [

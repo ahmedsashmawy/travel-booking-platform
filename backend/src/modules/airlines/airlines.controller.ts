@@ -1,7 +1,19 @@
-import { Body, Controller, Get, Param, Patch, Post, Put } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Param,
+  Patch,
+  Post,
+  Put,
+  UploadedFile,
+  UseInterceptors,
+} from '@nestjs/common';
 import {
   ApiBadRequestResponse,
+  ApiBody,
   ApiConflictResponse,
+  ApiConsumes,
   ApiCookieAuth,
   ApiCreatedResponse,
   ApiForbiddenResponse,
@@ -12,6 +24,8 @@ import {
 } from '@nestjs/swagger';
 import { CurrentAuth, Roles } from '../../common/auth/auth.decorators';
 import type { AuthContext } from '../../common/auth/auth.decorators';
+import { MediaUpload } from '../media/media.module';
+import { UploadedMediaFile } from '../media/media.types';
 import { AirlinesService } from './airlines.service';
 import {
   CreateAirlineDto,
@@ -21,9 +35,10 @@ import {
 } from './dto/airline.dto';
 
 /**
- * FLT-01 profile routes plus the two policy writers. `POST /api/airlines/:id/logo`
- * belongs to P2 under GEN-08 and is registered there, so this controller does
- * not invent a second upload path.
+ * FLT-01 profile routes, the two policy writers and the airline logo. The logo
+ * route is this lane's subresource but P2's GEN-08 service owns the validation,
+ * the 5 MB cap, the one-logo cap and the storage; this controller adds none of
+ * those rules and no second upload path.
  */
 @ApiTags('Flights')
 @ApiCookieAuth('access')
@@ -58,6 +73,38 @@ export class AirlinesController {
   @ApiConflictResponse({ description: 'DUPLICATE airline code' })
   update(@Param('id') id: string, @Body() dto: UpdateAirlineDto, @CurrentAuth() auth: AuthContext) {
     return this.airlines.update(id, dto, auth);
+  }
+
+  @Post(':id/logo')
+  @Roles('moderator')
+  @UseInterceptors(MediaUpload())
+  @ApiConsumes('multipart/form-data')
+  @ApiOperation({ summary: 'FLT-01, GEN-08: upload your airline logo (JPEG/PNG, 5 MB, one per airline)' })
+  @ApiBody({
+    description: 'One image in the field named "file".',
+    schema: { type: 'object', properties: { file: { type: 'string', format: 'binary' } } },
+  })
+  @ApiCreatedResponse({
+    description: 'The profile with its new logoUrl and the stored file details.',
+    schema: {
+      example: {
+        id: '66f1c0a1b2c3d4e5f6071840',
+        name: 'EgyptAir',
+        code: 'MS',
+        logoUrl: 'http://localhost:3000/uploads/airline/66f1c0a1b2c3d4e5f6071840/1700000000000-a1b2c3.jpg',
+        logo: { mime: 'image/jpeg', sizeBytes: 12034, createdAt: '2026-11-20T09:00:00.000Z' },
+      },
+    },
+  })
+  @ApiBadRequestResponse({ description: 'UPLOAD_REJECTED (type, size, missing file, or a second logo)' })
+  @ApiForbiddenResponse({ description: 'FORBIDDEN (not the owning moderator)' })
+  @ApiNotFoundResponse({ description: 'NOT_FOUND' })
+  uploadLogo(
+    @Param('id') id: string,
+    @UploadedFile() file: UploadedMediaFile | undefined,
+    @CurrentAuth() auth: AuthContext,
+  ) {
+    return this.airlines.setLogo(id, file, auth);
   }
 
   @Put(':id/baggage-policy')

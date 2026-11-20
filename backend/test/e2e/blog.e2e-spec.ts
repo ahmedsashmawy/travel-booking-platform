@@ -392,6 +392,47 @@ describe('author page and deactivation (BLG-12, ACC-12)', () => {
   });
 });
 
+describe('public itineraries on the author page (BLG-12)', () => {
+  it('lists only public, visible itineraries, newest first, ten per page', async () => {
+    const base = Date.parse('2026-11-20T08:00:00.000Z');
+    const rows = Array.from({ length: 15 }, (_, index) => ({
+      _id: new Types.ObjectId(),
+      userId: index === 14 ? new Types.ObjectId() : new Types.ObjectId(authorId),
+      title: `Trip ${index}`,
+      countries: ['JP'],
+      startDate: '2026-12-01',
+      visibility: index === 13 ? 'private' : 'public',
+      isHidden: index === 12,
+      createdAt: new Date(base + index * 60_000),
+      updatedAt: new Date(base + index * 60_000),
+    }));
+    await harness.connection.collection('itineraries').insertMany(rows);
+
+    const first = await newAgent(harness).get(`/api/authors/${authorId}`).expect(200);
+    expect(first.body.publicItineraries.meta).toMatchObject({
+      page: 1,
+      limit: 10,
+      total: 12,
+      totalPages: 2,
+    });
+    expect(first.body.publicItineraries.data.map((row: { title: string }) => row.title)).toEqual([
+      ...Array.from({ length: 10 }, (_, index) => `Trip ${11 - index}`),
+    ]);
+    expect(first.body.publicItineraries.data[0]).toMatchObject({
+      id: String(rows[11]._id),
+      title: 'Trip 11',
+      countries: ['JP'],
+      startDate: '2026-12-01',
+    });
+
+    const second = await newAgent(harness).get(`/api/authors/${authorId}?page=2`).expect(200);
+    expect(second.body.publicItineraries.data.map((row: { title: string }) => row.title)).toEqual([
+      'Trip 1',
+      'Trip 0',
+    ]);
+  });
+});
+
 describe('post images (BLG-10, GEN-08)', () => {
   let postId: string;
 

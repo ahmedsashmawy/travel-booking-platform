@@ -233,16 +233,30 @@ export class AuthorsController {
 
   @Get(':id')
   @Public()
-  @ApiOperation({ summary: 'BLG-12: public author page with their published posts' })
+  @ApiOperation({
+    summary: 'BLG-12: public author page with their published posts and public itineraries',
+    description: 'Only public, non-hidden itineraries of an active author are listed, newest update first.',
+  })
   @ApiOkResponse({
-    description: 'Name, join date, published posts and (once P8 lands) public itineraries.',
+    description: 'Name, join date, published posts and public itineraries.',
     schema: {
       example: {
         id: '66f1c0a1b2c3d4e5f6071801',
         name: 'Omar Abd El Hady',
         joinedAt: '2026-11-17T10:00:00.000Z',
         posts: { data: [POST_EXAMPLE], meta: { page: 1, limit: 10, total: 1, totalPages: 1 } },
-        publicItineraries: { data: [], meta: { page: 1, limit: 10, total: 0, totalPages: 0 } },
+        publicItineraries: {
+          data: [
+            {
+              id: '66f1c0a1b2c3d4e5f6071842',
+              title: 'Three days in Kyoto',
+              countries: ['JP'],
+              startDate: '2026-12-01',
+              updatedAt: '2026-11-20T10:00:00.000Z',
+            },
+          ],
+          meta: { page: 1, limit: 10, total: 1, totalPages: 1 },
+        },
       },
     },
   })

@@ -1,10 +1,10 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { InjectModel } from '@nestjs/mongoose';
+import { InjectConnection, InjectModel } from '@nestjs/mongoose';
 import { hash as hashPassword } from '@node-rs/argon2';
 import { randomBytes } from 'crypto';
 import { readFile } from 'fs/promises';
-import { Model } from 'mongoose';
+import { Connection, Model } from 'mongoose';
 import { resolve } from 'path';
 import { PASSWORD_MESSAGE, passwordMeetsRule } from '../common/security/password.rules';
 import { TimezoneService } from '../common/timezone/timezone.service';
@@ -17,6 +17,7 @@ import {
   Country,
 } from '../database/schemas/reference.schemas';
 import { User, UserDocument } from '../database/schemas/user.schema';
+import { seedHotelBookingsDemo } from '../hotel-bookings/seed/hotel-bookings.seed';
 import { pickHotelTimeZone } from '../modules/hotels/hotel-time-zone';
 
 const DATA_DIR = resolve(process.cwd(), 'seed', 'data');
@@ -91,6 +92,7 @@ export class SeedService {
     @InjectModel('Room') private readonly rooms: Model<Room>,
     private readonly timezone: TimezoneService,
     private readonly config: ConfigService,
+    @InjectConnection() private readonly connection: Connection,
   ) {}
 
   async run(options: { resetAdmin?: boolean } = {}): Promise<void> {
@@ -117,6 +119,8 @@ export class SeedService {
     await this.seedAdmin(Boolean(options.resetAdmin));
     await this.seedFlightCatalog();
     await this.seedHotelCatalog();
+    // P6's demo bookings sit on the hotel and rooms seeded just above (HTL-20, HTL-23, HTL-24).
+    await seedHotelBookingsDemo(this.connection);
   }
 
   /**

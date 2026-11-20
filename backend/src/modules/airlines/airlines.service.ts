@@ -12,6 +12,8 @@ import {
   CancellationTier,
 } from '../../database/schemas/flight-catalog.schema';
 import { User } from '../../database/schemas/user.schema';
+import { MediaService, StoredMedia } from '../media/media.service';
+import { UploadedMediaFile } from '../media/media.types';
 import {
   CreateAirlineDto,
   ExtraBaggagePolicyDto,
@@ -28,6 +30,11 @@ export interface AirlineView {
   baggagePolicy?: BaggagePolicy;
   cancellationTiers: CancellationTier[];
   policyVersion: number;
+}
+
+/** FLT-01 profile plus what the stored file turned out to be (P2 decides that). */
+export interface AirlineLogoView extends AirlineView {
+  logo: Pick<StoredMedia, 'mime' | 'sizeBytes' | 'createdAt'>;
 }
 
 /**
@@ -48,6 +55,7 @@ export class AirlinesService {
   constructor(
     @InjectModel(Airline.name) private readonly airlines: Model<AirlineDocument>,
     @InjectModel(User.name) private readonly users: Model<User>,
+    private readonly media: MediaService,
   ) {}
 
   /** FLT-01: admin-only creation; tiers start empty and the policy version at 1. */
@@ -139,6 +147,39 @@ export class AirlinesService {
     airline.policyVersion += 1;
     await airline.save();
     return this.toView(airline);
+  }
+
+  /**
+   * FLT-01, GEN-08: the bytes and their rules (JPEG/PNG, 5 MB, one logo per
+   * airline) belong to P2's MediaService; this lane only records the URL it
+   * returns on the profile. If the profile write fails, the stored row goes
+   * with it rather than leaving an orphan nobody can reach.
+   */
+  async setLogo(
+    id: string,
+    file: UploadedMediaFile | undefined,
+    auth: AuthContext,
+  ): Promise<AirlineLogoView> {
+    const airline = await this.requireAirline(id);
+    await this.assertOwner(airline, auth);
+
+    const stored = await this.media.store(file, 'airline', airline._id);
+    try {
+      airline.logoUrl = stored.url;
+      await airline.save();
+    } catch (error) {
+      await this.media.remove('airline', airline._id, stored._id).catch(() => undefined);
+      throw error;
+    }
+
+    return {
+      ...this.toView(airline),
+      logo: {
+        mime: stored.mime,
+        sizeBytes: stored.sizeBytes,
+        createdAt: stored.createdAt,
+      },
+    };
   }
 
   /**

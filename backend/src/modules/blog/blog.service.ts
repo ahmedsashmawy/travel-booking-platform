@@ -64,13 +64,21 @@ export interface TagView {
   postCount: number;
 }
 
+export interface PublicItineraryView {
+  id: string;
+  title: string;
+  countries: string[];
+  startDate: string;
+  updatedAt?: Date;
+}
+
 export interface AuthorPageView {
   id: string;
   name: string;
   joinedAt: Date;
   posts: Paginated<PostSummaryView>;
-  /** P8 owns public itineraries (ITN-20); empty until that lane lands. */
-  publicItineraries: Paginated<never>;
+  /** BLG-12: the author's public, visible itineraries (P8's ITN-20). */
+  publicItineraries: Paginated<PublicItineraryView>;
 }
 
 export interface LikeResult {
@@ -307,7 +315,7 @@ export class BlogService {
     return { data, meta: buildMeta(row?.total[0]?.value ?? 0, window.page) };
   }
 
-  /** BLG-12: the public author page; P8's itineraries are empty for now. */
+  /** BLG-12: the public author page, including the author's public itineraries. */
   async authorPage(authorId: string, query: PageQueryDto): Promise<AuthorPageView> {
     const user = await this.connection
       .collection<{ _id: Types.ObjectId; name: string; status: UserStatus; createdAt: Date }>('users')
@@ -316,12 +324,36 @@ export class BlogService {
 
     const posts = await this.search({ page: query.page, authorId });
 
+    // P8 owns the itineraries collection; this is a read-only public projection.
+    const window = pageQuery({ page: query.page });
+    const filter = { userId: asObjectId(authorId), visibility: 'public', isHidden: false };
+    const [total, rows] = await Promise.all([
+      this.connection.collection('itineraries').countDocuments(filter),
+      this.connection
+        .collection<RawItineraryRow>('itineraries')
+        .find(filter, { projection: { title: 1, countries: 1, startDate: 1, updatedAt: 1 } })
+        .sort({ updatedAt: -1, _id: 1 })
+        .skip(window.skip)
+        .limit(window.limit)
+        .toArray(),
+    ]);
+    const publicItineraries: Paginated<PublicItineraryView> = {
+      data: rows.map((row) => ({
+        id: String(row._id),
+        title: row.title,
+        countries: row.countries ?? [],
+        startDate: row.startDate,
+        ...(row.updatedAt ? { updatedAt: row.updatedAt } : {}),
+      })),
+      meta: buildMeta(total, window.page),
+    };
+
     return {
       id: String(user._id),
       name: user.name,
       joinedAt: user.createdAt,
       posts,
-      publicItineraries: { data: [], meta: buildMeta(0, 1) },
+      publicItineraries,
     };
   }
 
@@ -570,6 +602,14 @@ interface RawCommentRow {
   body: string;
   createdAt: Date;
   updatedAt: Date;
+}
+
+interface RawItineraryRow {
+  _id: Types.ObjectId;
+  title: string;
+  countries?: string[];
+  startDate: string;
+  updatedAt?: Date;
 }
 
 function rawSummary(post: RawPostRow): PostSummaryView {

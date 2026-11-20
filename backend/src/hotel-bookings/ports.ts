@@ -2,8 +2,7 @@ import type { ClientSession, Types } from 'mongoose';
 
 /**
  * What the hotel booking lane needs from P7's payments module, as an interface
- * only. TODO(P7): bind PAYMENTS_PORT to the payments module (PAY-01, PAY-03)
- * when it lands; tests bind a fake.
+ * only. The production binding is P7's HotelPaymentsAdapter; tests bind a fake.
  */
 export const PAYMENTS_PORT = Symbol('HotelPaymentsPort');
 
