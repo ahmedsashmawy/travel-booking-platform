@@ -10,6 +10,7 @@ import {
 import "@testing-library/jest-dom/vitest";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { PostInteractions } from "../post-interactions";
+import { deletePublishedComment, deletePublishedPost } from "../public-deletion-actions";
 import type { PostComment, PostDetail } from "../detail-types";
 
 const { auth, router } = vi.hoisted(() => ({
@@ -20,6 +21,7 @@ const { auth, router } = vi.hoisted(() => ({
   },
   router: { replace: vi.fn(), refresh: vi.fn() },
 }));
+vi.mock("../public-deletion-actions", () => ({ deletePublishedPost: vi.fn(), deletePublishedComment: vi.fn() }));
 vi.mock("@/lib/auth/auth-context", () => ({ useAuth: () => auth }));
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
 
@@ -145,11 +147,11 @@ it("validates, creates, edits and confirms deletion of the reader’s own commen
       };
       return json(reply);
     }
-    if (url === "/api/comments/new" && init?.method === "DELETE") {
-      reply = undefined;
-      return json({ success: true });
-    }
     throw new Error("Unexpected request");
+  });
+  vi.mocked(deletePublishedComment).mockImplementation(async () => {
+    reply = undefined;
+    return null;
   });
   vi.stubGlobal("fetch", fetchMock);
   show();
@@ -184,12 +186,11 @@ it("validates, creates, edits and confirms deletion of the reader’s own commen
   expect(await screen.findByText("Corrected reply")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Delete comment" }));
   const dialog = screen.getByRole("alertdialog");
-  expect(
-    fetchMock.mock.calls.some(([, init]) => init?.method === "DELETE"),
-  ).toBe(false);
+  expect(deletePublishedComment).not.toHaveBeenCalled();
   fireEvent.click(
     within(dialog).getByRole("button", { name: "Delete comment" }),
   );
+  await waitFor(() => expect(deletePublishedComment).toHaveBeenCalledWith("entry", "new"));
   await waitFor(() => expect(screen.queryByText("Corrected reply")).toBeNull());
   expect(screen.getByText(oldComment.body)).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Edit comment" })).toBeNull();
@@ -197,10 +198,8 @@ it("validates, creates, edits and confirms deletion of the reader’s own commen
 
 it("shows the author edit shortcut and deletes the post only after confirmation", async () => {
   auth.user = { id: "owner" };
-  const fetchMock = vi.fn(async (_url: string, init?: RequestInit) =>
-    json(init?.method === "DELETE" ? { success: true } : initial),
-  );
-  vi.stubGlobal("fetch", fetchMock);
+  vi.stubGlobal("fetch", vi.fn(async () => json(initial)));
+  vi.mocked(deletePublishedPost).mockResolvedValue(null);
   show();
   expect(screen.getByRole("link", { name: "Edit post" })).toHaveAttribute(
     "href",
@@ -208,13 +207,8 @@ it("shows the author edit shortcut and deletes the post only after confirmation"
   );
   fireEvent.click(screen.getByRole("button", { name: "Delete post" }));
   const dialog = screen.getByRole("alertdialog");
-  expect(
-    fetchMock.mock.calls.some(([, init]) => init?.method === "DELETE"),
-  ).toBe(false);
+  expect(deletePublishedPost).not.toHaveBeenCalled();
   fireEvent.click(within(dialog).getByRole("button", { name: "Delete post" }));
   await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/blog"));
-  expect(fetchMock).toHaveBeenCalledWith(
-    "/api/posts/entry",
-    expect.objectContaining({ method: "DELETE" }),
-  );
+  expect(deletePublishedPost).toHaveBeenCalledWith("entry");
 });
