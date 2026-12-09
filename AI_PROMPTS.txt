@@ -530,3 +530,13 @@ Complete the public blog, search, tag listings and author showcases on my P7 bra
 
 How the output was used:
 Implemented the SSR feed and tag pages, on-demand ISR for posts and authors, and viewer-specific community controls. Verified the production build, 61 frontend tests, and Chromium journeys on a seeded local NestJS and MongoDB backend. Four public routes fit at 390, 768 and 1280 pixels in light and dark themes.
+
+Date: 2026-12-09
+Student: Abd El Hady
+Related Requirement: BLG-02, BLG-04, BLG-07, BLG-12
+
+Prompt:
+Verify that an author deleting a post or comment from the public story page also clears the cached anonymous copy.
+
+How the output was used:
+Routed confirmed deletions through authenticated server actions and invalidated the affected public paths after the API succeeded. A separate anonymous client verified that a warmed story returned 404 after deletion, the warmed author page dropped its listing, and a deleted comment disappeared from the story HTML. Type checking, lint, all 67 frontend tests and the production build passed.
