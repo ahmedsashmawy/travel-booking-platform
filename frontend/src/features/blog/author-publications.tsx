@@ -82,13 +82,17 @@ function PublicationsSection({
         <>
           {result[kind].data.length === 0 ? (
             <EmptyState
-              title={page > 1 ? 'This page is empty' : isPosts ? 'No published stories' : 'No public itineraries'}
+              title={
+                page > 1 ? 'This page is empty' : isPosts ? 'No published stories' : 'No public itineraries'
+              }
               actionLabel={page > 1 ? 'First page' : undefined}
               onAction={() => setPage(1)}
               description={
-                page > 1 ? 'Return to the first page to see the latest work.' : isPosts
-                  ? 'This author hasn’t published a story yet.'
-                  : 'This author hasn’t shared an itinerary yet.'
+                page > 1
+                  ? 'Return to the first page to see the latest work.'
+                  : isPosts
+                    ? 'This author hasn’t published a story yet.'
+                    : 'This author hasn’t shared an itinerary yet.'
               }
             />
           ) : isPosts ? (

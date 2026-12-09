@@ -14,6 +14,7 @@ import { ApiRequestError } from "@/lib/api/types";
 import { useAuth } from "@/lib/auth/auth-context";
 import { formatInTimeZone } from "@/lib/format/dates";
 import { CommentForm } from "./comment-form";
+import { deletePublishedComment, deletePublishedPost } from "./public-deletion-actions";
 import type { PostComment, PostDetail } from "./detail-types";
 
 type Removal = { type: "post" | "comment"; id: string };
@@ -93,13 +94,12 @@ function InteractionPanel({ post }: { post: PostDetail }) {
   });
 
   const remove = useMutation({
-    mutationFn: (target: Removal) =>
-      apiFetch<{ success: true }>(
-        target.type === "post"
-          ? apiPath
-          : `/api/comments/${encodeURIComponent(target.id)}`,
-        { method: "DELETE" },
-      ),
+    mutationFn: async (target: Removal) => {
+      const error = target.type === "post"
+        ? await deletePublishedPost(target.id)
+        : await deletePublishedComment(post.id, target.id);
+      if (error) throw new ApiRequestError(error);
+    },
     onSuccess: async (_result, target) => {
       setRemoval(null);
       if (target.type === "post") {
