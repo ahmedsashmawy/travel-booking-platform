@@ -520,3 +520,23 @@ Address the CHANGES_REQUESTED review on PR #254: reset KiboDropzone in finally a
 
 How the output was used:
 Moved the ImageUploadField batch reset into finally, switched the bell query to ?page=1&unread=true with an explicit later-page message and USD amount formatting, added role="status" to the duplicate-report alert, extended the three wrapper test files with regression cases, and re-ran typecheck, lint, tests and build before pushing to the PR branch.
+
+Date: 2026-12-09
+Student: Abd El Hady
+Related Requirement: BLG-01, BLG-03, BLG-04, BLG-08, BLG-10, GEN-03, GEN-08
+
+Prompt:
+Implement my P7 authoring routes for personal posts, plain-text drafts, publishing, editing, five tags and five photos. Test the owner guards and real backend writes.
+
+How the output was used:
+Built the personal post list, validated composer and upload controls with ownership checks and confirmation before deletion. Verified type checking, lint, the production build, 60 frontend tests and real-browser create, edit, media, publish, unpublish and delete flows. The three routes passed 18 responsive light and dark layout checks.
+
+Date: 2026-12-09
+Student: Abd El Hady
+Related Requirement: BLG-01, BLG-03, BLG-04, ACC-10
+
+Prompt:
+Check the authoring guard against the workspace contract for authenticated travelers, moderators and admins, including mandatory password changes.
+
+How the output was used:
+Removed the traveler-only role check from the authoring pages and preserved the session, password-change and post-ownership checks. Added role and redirect regressions. Type checking, lint, the production build and all 66 frontend tests passed.
