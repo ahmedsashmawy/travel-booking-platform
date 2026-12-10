@@ -778,3 +778,13 @@ How should a hotel moderator reply once to a guest review inside a client-side r
 
 How the output was used:
 Added a canReplyToReview rule (moderator, hotel provider, providerId equal to the review's hotelId, no reply yet) and a reply form that stays collapsed behind a button, trims the text and checks its length with zod before sending, and puts the returned review into the cached list so the reply shows at once. DUPLICATE and NOT_FOUND show a toast and reload the list; FORBIDDEN keeps the form open with a message. I reviewed the code; Vitest tests cover the rule, who sees the form, the request body, and the error cases.
+
+Date: 2026-12-10
+Student: Mohannad
+Related Requirement: HTL-01, HTL-02, HTL-03, HTL-04, HTL-05, HTL-06, HTL-08, HTL-09, HTL-10, GEN-03, GEN-16
+
+Prompt:
+Help me build the hotel moderator workspace in Next.js 16: /moderator/hotel (profile edit, photo upload and delete, check-in/out times and cancellation tiers), /moderator/hotel/rooms (add, edit, deactivate and delete rooms, plus availability windows and blocked ranges) and /moderator/hotel/availability (a date-range grid showing Available, Booked with the reference, Held and Blocked), all server-rendered behind a hotel moderator guard with zod validation, applyApiErrors and ConfirmDialog, and replace the /hotels/[id] placeholders with the merged booking panel and reviews section.
+
+How the output was used:
+Added a shared server guard (role moderator with providerType hotel), a workspace tab bar, client forms that PATCH only changed fields, PUT the full policy with unique tier thresholds, and track uploaded image ids so new photos can be removed while older ones are explained. Room actions refresh the server data; delete and deactivate go through ConfirmDialog, delete is disabled for rooms that were reserved before, and ROOM_UNAVAILABLE conflicts list the reserved nights and references. The grid reads the backend status report directly with a sticky room column. I checked every request and response shape against the backend hotel and room DTOs, added Vitest tests for the helpers, room actions, date ranges, policies and grid, and checked the pages against a locally seeded backend at 390, 768 and 1280px in light and dark themes.

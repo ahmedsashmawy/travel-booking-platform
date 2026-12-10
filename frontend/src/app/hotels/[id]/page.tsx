@@ -4,10 +4,8 @@ import { notFound } from 'next/navigation';
 import { serverApiFetch, type ServerFetchResult } from '@/lib/api/server';
 import { HotelDetailShell } from '@/features/hotels/hotel-detail-shell';
 import { parseStaySearchParams, type StaySearchParams } from '@/features/hotels/hotel-format';
-import {
-  AvailableRoomsPlaceholder,
-  HotelReviewsPlaceholder,
-} from '@/features/hotels/hotel-slot-placeholders';
+import { AvailableRoomsBookingPanel } from '@/features/hotel-bookings/available-rooms-booking-panel';
+import { HotelReviewsSection } from '@/features/hotel-bookings/hotel-reviews-section';
 import type { HotelDetailView } from '@/features/hotels/hotel-types';
 
 /**
@@ -99,10 +97,6 @@ function datesFor(search: SearchParams): [string?, string?] {
   return [stay.checkIn, stay.checkOut];
 }
 
-function todayIsoDate(): string {
-  return new Date().toISOString().slice(0, 10);
-}
-
 export default async function HotelDetailPage({ params, searchParams }: HotelPageProps) {
   const [{ id }, search] = await Promise.all([params, searchParams]);
   const { hotel, stay, stayNotice } = await resolveHotel(id, search);
@@ -114,9 +108,7 @@ export default async function HotelDetailPage({ params, searchParams }: HotelPag
       // TODO(P5 BON-02): mount <FavouriteToggle targetType="hotel" targetId={hotel.id} /> once the bonus unlocks.
       favouriteSlot={null}
       bookingSlot={
-        // TODO(P6): replace with <AvailableRoomsBookingPanel hotelId hotelName isActive initialCheckIn
-        // initialCheckOut initialGuests initialRooms /> once feature/hotel-bookings merges.
-        <AvailableRoomsPlaceholder
+        <AvailableRoomsBookingPanel
           hotelId={hotel.id}
           hotelName={hotel.name}
           isActive={hotel.isActive}
@@ -124,14 +116,10 @@ export default async function HotelDetailPage({ params, searchParams }: HotelPag
           initialCheckOut={stay.checkOut}
           initialGuests={stay.guests}
           initialRooms={stay.rooms}
-          availableRooms={hotel.availableRooms}
-          nights={hotel.stay?.nights}
-          minDate={todayIsoDate()}
         />
       }
       reviewsSlot={
-        // TODO(P6): replace with <HotelReviewsSection hotelId initialRatingAvg initialRatingCount />.
-        <HotelReviewsPlaceholder
+        <HotelReviewsSection
           hotelId={hotel.id}
           initialRatingAvg={hotel.ratingAvg}
           initialRatingCount={hotel.ratingCount}
