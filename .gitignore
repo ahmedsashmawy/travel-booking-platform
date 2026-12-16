@@ -1,25 +1,24 @@
-# dependencies and build output
 node_modules/
 dist/
 build/
 .next/
 out/
+output/
 coverage/
 *.tsbuildinfo
 .cache/
 .eslintcache
 next-env.d.ts
 
-# test and Playwright artifacts
 playwright-report/
 test-results/
 blob-report/
 playwright/.cache/
+.playwright-mcp/
 .vitest/
 .nyc_output/
 *.lcov
 
-# environment and keys
 .env
 .env.*
 !.env.example
@@ -27,7 +26,6 @@ playwright/.cache/
 *.key
 *.cert
 
-# runtime output and logs
 backend/tmp/
 backend/uploads/
 tmp/
@@ -38,10 +36,8 @@ yarn-debug.log*
 yarn-error.log*
 pnpm-debug.log*
 
-# 12 MB of page renders; the PDF, markdown, and workbook are committed instead
 docs/requirements/Project Description PNGs/
 
-# editors, cloud CLIs, and local AI tool state (keep .agents/ tracked)
 .opencode/
 .openchamber/
 .vercel/
@@ -56,6 +52,7 @@ docs/requirements/Project Description PNGs/
 .antigravity/
 .impeccable/
 .ui-review/
+.agents/skills/
 .aider*
 *.swp
 *.swo
@@ -64,7 +61,6 @@ docs/requirements/Project Description PNGs/
 *.orig
 *.rej
 
-# OS and Office lock files
 .DS_Store
 .Spotlight-V100
 .Trashes
@@ -73,5 +69,4 @@ ehthumbs.db
 Desktop.ini
 ~$*
 
-# local harness artifacts and generated submission archives
 travel-booking-platform-submission.zip
