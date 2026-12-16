@@ -929,3 +929,13 @@ An ultra-deep repository audit and an evaluation/requirements compliance audit f
 
 How the output was used:
 Completed the config/docs remediation: set PLATFORM_CURRENCY=EGP in .env.example and render.yaml, added NEXT_PUBLIC_PLATFORM_CURRENCY=EGP and documented PLAYWRIGHT_BASE_URL in frontend/.env.example, documented E2E_MONGODB_URI and clarified the frontend Stripe publishable key, ignored .openchamber/ and the submission archive, added the missing /help, /privacy, /terms and /admin/reports/itinerary/[id] rows to routes.csv (46 to 50), documented the date-driven seed:eval/seed:reset commands, and appended these three chronological log entries. Findings stay tracked in docs/audit/ultra-deep-audit-2026-12-14.md and docs/audit/eval-compliance-audit-2026-12-14.md; no secrets or tokens were recorded.
+
+Date: 2026-12-16
+Student: Sayed
+Related Requirement: M2 documentation
+
+Prompt:
+Review the root, backend, frontend and vertical-suite READMEs against the repository and update anything stale or missing, without claiming deployment or adding screenshots.
+
+How the output was used:
+Refreshed the four READMEs: Itinera framing and feature summary, corrected counts (121 OpenAPI paths, 148 endpoint rows, 28 backend env vars, 37 unit suites / 330 tests, 35 E2E suites, 11 vertical specs), module and file maps, env and scripts tables, troubleshooting, optional deployment wording stating the project was not deployed, and the missing 11th vertical spec row.
