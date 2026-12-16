@@ -16,6 +16,7 @@ sweep cannot expire inventory mid-spec.
 | 8 | payment before policy acceptance is refused | P7 | `08-policy.e2e-spec.ts` |
 | 9 | cancel refunds per tier | P7 | `09-refund.e2e-spec.ts` |
 | 10 | list and detail, the e-ticket PDF, the completion guards and the hold refusals | P4 | `10-booking-lifecycle.e2e-spec.ts` |
+| 11 | suspended moderator takes effect immediately and appears in the notification inbox | P2 | `02-p2-suspension-notification.e2e-spec.ts` |
 
 Keep every spec hand-owned. If each lane writes its own, "green" means eight
 different things. The suite must exit 0 on `develop`; the run summary goes into
